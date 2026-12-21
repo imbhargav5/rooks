@@ -1,4 +1,4 @@
-import type { MutableRefObject } from "react";
+import type { RefObject } from "react";
 import { useEffect, useRef, useCallback } from "react";
 import { doesIdentifierMatchKeyboardEvent } from "../utils/doesIdentifierMatchKeyboardEvent";
 import { noop } from "@/utils/noop";
@@ -17,8 +17,8 @@ type Options = {
    * events are listened to on the document
    */
   target?:
-  | MutableRefObject<Document>
-  | MutableRefObject<HTMLElement | null | undefined>;
+    | RefObject<Document | null>
+    | RefObject<HTMLElement | null | undefined>;
   /**
    * When false, disables events and removes any active event listener.
    */

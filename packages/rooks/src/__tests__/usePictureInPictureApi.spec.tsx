@@ -564,6 +564,20 @@ describe("usePictureInPictureApi", () => {
       expect(result.current.error?.message).toBe("String error");
     });
 
+    it("should handle non-Error objects when exiting PiP", async () => {
+      mockExitPictureInPicture.mockRejectedValue("Exit string error");
+      (document as any).pictureInPictureElement = mockVideoElement;
+
+      const { result } = renderHook(() => usePictureInPictureApi(mockVideoRef));
+
+      await act(async () => {
+        await result.current.exitPiP();
+      });
+
+      expect(result.current.error).toBeInstanceOf(Error);
+      expect(result.current.error?.message).toBe("Exit string error");
+    });
+
     it("should maintain error state until next successful operation", async () => {
       const testError = new Error("Test error");
       mockRequestPictureInPicture.mockRejectedValueOnce(testError);

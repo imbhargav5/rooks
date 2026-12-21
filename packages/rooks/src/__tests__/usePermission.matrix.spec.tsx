@@ -364,4 +364,121 @@ describe("usePermission matrix", () => {
       expect(result.current.state).toBe(nextState);
     }
   );
+
+  it("supports legacy PermissionStatus with onchange fallback, preserves previous handler, and handles overwritten onchange", async () => {
+    expect.hasAssertions();
+    const originalHandler = vi.fn();
+    const legacyStatus = {
+      state: "prompt" as PermissionState,
+      onchange: originalHandler as ((this: PermissionStatus, ev: Event) => unknown) | null,
+    } as unknown as PermissionStatus;
+
+    installPermissionsQuery(async () => legacyStatus);
+
+    const { result, unmount } = renderHook(() =>
+      usePermission({ name: "notifications" })
+    );
+
+    await flushUntil(() => {
+      expect(result.current.state).toBe("prompt");
+    });
+
+    const installedHandler = legacyStatus.onchange;
+    expect(typeof installedHandler).toBe("function");
+
+    act(() => {
+      (legacyStatus as { state: PermissionState }).state = "granted";
+      installedHandler?.call(legacyStatus, new Event("change"));
+    });
+    expect(result.current.state).toBe("granted");
+
+    // Unmount restores previousHandler when onchange was not overwritten
+    unmount();
+    expect(legacyStatus.onchange).toBe(originalHandler);
+
+    // Calling stale handler after unmount is ignored
+    act(() => {
+      (legacyStatus as { state: PermissionState }).state = "denied";
+      installedHandler?.call(legacyStatus, new Event("change"));
+    });
+
+    // Also test when external code overwrites onchange before unmount
+    const secondLegacy = {
+      state: "prompt" as PermissionState,
+      onchange: null as ((this: PermissionStatus, ev: Event) => unknown) | null,
+    } as unknown as PermissionStatus;
+    installPermissionsQuery(async () => secondLegacy);
+
+    const second = renderHook(() => usePermission({ name: "notifications" }));
+    await flushUntil(() => {
+      expect(second.result.current.state).toBe("prompt");
+    });
+
+    const externalHandler = vi.fn();
+    secondLegacy.onchange = externalHandler;
+    second.unmount();
+    expect(secondLegacy.onchange).toBe(externalHandler);
+  });
+
+  it("rebinds listeners when watch option toggles while permissionStatus is active", async () => {
+    expect.hasAssertions();
+    const status = new PermissionStatusMock("prompt");
+    installPermissionsQuery(async () => status);
+
+    const { result, rerender } = renderHook(
+      ({ watch }: { watch: boolean }) =>
+        usePermission({ name: "notifications" }, { watch }),
+      { initialProps: { watch: true } }
+    );
+
+    await flushUntil(() => {
+      expect(result.current.state).toBe("prompt");
+    });
+
+    // Disable watching -> changes ignored
+    rerender({ watch: false });
+    act(() => {
+      status.setState("denied");
+    });
+    expect(result.current.state).toBe("prompt");
+
+    // Re-enable watching -> changes observed again
+    rerender({ watch: true });
+    act(() => {
+      status.setState("granted");
+    });
+    expect(result.current.state).toBe("granted");
+  });
+
+  it("wraps non-Error query rejections and ignores stale query rejections", async () => {
+    expect.hasAssertions();
+    installPermissionsQuery(async () => {
+      throw "string permission failure";
+    });
+
+    const first = renderHook(() => usePermission({ name: "notifications" }));
+    await flushUntil(() => {
+      expect(first.result.current.error).toBeInstanceOf(Error);
+      expect(first.result.current.error?.message).toBe(
+        "string permission failure"
+      );
+    });
+    first.unmount();
+
+    // Stale rejection after unmount should be ignored
+    let rejectQuery!: (err: unknown) => void;
+    installPermissionsQuery(
+      () =>
+        new Promise<PermissionStatus>((_resolve, reject) => {
+          rejectQuery = reject;
+        })
+    );
+
+    const second = renderHook(() => usePermission({ name: "notifications" }));
+    second.unmount();
+
+    await act(async () => {
+      rejectQuery(new Error("late rejection"));
+    });
+  });
 });

@@ -238,4 +238,21 @@ describe("when", () => {
     });
     expect(valueElement.innerHTML).toBe("4");
   });
+
+  it("handles a target ref whose current value is null", () => {
+    expect.hasAssertions();
+    const callback = vi.fn();
+
+    function NullTargetApp() {
+      const targetRef = React.useRef<HTMLElement | null>(null);
+      useKey("x", callback, { target: targetRef });
+      return <div data-testid="null-target" />;
+    }
+
+    render(<NullTargetApp />);
+    act(() => {
+      fireEvent.keyDown(window, { key: "x" });
+    });
+    expect(callback).not.toHaveBeenCalled();
+  });
 });

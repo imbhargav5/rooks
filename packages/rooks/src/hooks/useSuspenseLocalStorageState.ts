@@ -94,20 +94,16 @@ function createInitializationPromise<T>(
     initializer: (currentValue: string | null) => T
 ): Promise<T> {
     return new Promise((resolve, reject) => {
-        try {
-            // Simulate async behavior to work with Suspense
-            setTimeout(() => {
-                try {
-                    const rawValue = getValueFromLocalStorage(key);
-                    const initializedValue = initializer(rawValue);
-                    resolve(initializedValue);
-                } catch (error) {
-                    reject(error instanceof Error ? error : new Error(String(error)));
-                }
-            }, 0);
-        } catch (error) {
-            reject(error instanceof Error ? error : new Error(String(error)));
-        }
+        // Simulate async behavior to work with Suspense
+        setTimeout(() => {
+            try {
+                const rawValue = getValueFromLocalStorage(key);
+                const initializedValue = initializer(rawValue);
+                resolve(initializedValue);
+            } catch (error) {
+                reject(error instanceof Error ? error : new Error(String(error)));
+            }
+        }, 0);
     });
 }
 
@@ -213,11 +209,11 @@ function useSuspenseLocalStorageState<T>(
                     entry.result = result;
                 }
             })
-            .catch((error) => {
+            .catch((error: Error) => {
                 const entry = cache.get(key) as CacheEntry<T>;
                 if (entry) {
                     entry.status = 'rejected';
-                    entry.error = error instanceof Error ? error : new Error(String(error));
+                    entry.error = error;
                 }
             });
     }
@@ -288,42 +284,36 @@ function useSuspenseLocalStorageState<T>(
 
     // Set up cross-tab synchronization listeners
     useEffect(() => {
-        if (typeof window !== "undefined") {
-            window.addEventListener("storage", handleStorageEvent);
+        window.addEventListener("storage", handleStorageEvent);
 
-            return () => {
-                window.removeEventListener("storage", handleStorageEvent);
-            };
-        }
+        return () => {
+            window.removeEventListener("storage", handleStorageEvent);
+        };
     }, [handleStorageEvent]);
 
     // Set up same-tab synchronization listeners
     useEffect(() => {
-        if (typeof document !== "undefined") {
-            document.addEventListener(
+        document.addEventListener(
+            customEventTypeName,
+            handleCustomEvent as EventListener
+        );
+
+        return () => {
+            document.removeEventListener(
                 customEventTypeName,
                 handleCustomEvent as EventListener
             );
-
-            return () => {
-                document.removeEventListener(
-                    customEventTypeName,
-                    handleCustomEvent as EventListener
-                );
-            };
-        }
+        };
     }, [customEventTypeName, handleCustomEvent]);
 
     // Broadcast value changes within the same document
     const broadcastValueWithinDocument = useCallback(
         (newValue: T) => {
-            if (typeof document !== "undefined") {
-                const event: BroadcastCustomEvent<T> = new CustomEvent(
-                    customEventTypeName,
-                    { detail: { newValue } }
-                );
-                document.dispatchEvent(event);
-            }
+            const event: BroadcastCustomEvent<T> = new CustomEvent(
+                customEventTypeName,
+                { detail: { newValue } }
+            );
+            document.dispatchEvent(event);
         },
         [customEventTypeName]
     );

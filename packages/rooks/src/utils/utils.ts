@@ -16,9 +16,9 @@ export type PossibleRef<T> = Ref<T> | undefined;
 type Key = string | number | symbol;
 export const isObject = (value: unknown): value is Record<Key, unknown> =>
   value !== null && typeof value === "object";
-// eslint-disable-next-line @typescript-eslint/ban-types
-export const isFunction = (value: unknown): value is Function =>
-  typeof value === "function";
+export const isFunction = (
+  value: unknown
+): value is (...args: never[]) => unknown => typeof value === "function";
 
 export const isString = (value: unknown): value is string =>
   typeof value === "string";

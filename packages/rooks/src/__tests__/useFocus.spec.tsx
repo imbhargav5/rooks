@@ -80,4 +80,22 @@ describe("useFocus", () => {
       { type: "focuschange", isFocused: false },
     ]);
   });
+
+  it("handles focus and blur safely when no callbacks are provided", () => {
+    expect.hasAssertions();
+    function EmptyCallbacksApp() {
+      const { focusProps } = useFocus({});
+      return <div {...focusProps} data-testid="empty-target" />;
+    }
+
+    const tree = render(<EmptyCallbacksApp />);
+    const el = tree.getByTestId("empty-target");
+
+    expect(() => {
+      act(() => {
+        fireEvent.focus(el);
+        fireEvent.blur(el);
+      });
+    }).not.toThrow();
+  });
 });

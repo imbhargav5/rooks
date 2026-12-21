@@ -493,4 +493,81 @@ describe("useTextSelection", () => {
     expect(r1.current[0].text).toBe("shared");
     expect(r2.current[0].text).toBe("shared");
   });
+
+  it("returns empty selection when window.getSelection is unavailable", () => {
+    expect.hasAssertions();
+    const originalGetSelection = window.getSelection;
+    Object.defineProperty(window, "getSelection", {
+      configurable: true,
+      writable: true,
+      value: undefined,
+    });
+
+    try {
+      const { result } = renderHook(() => useTextSelection());
+
+      act(() => {
+        fireSelectionChange();
+      });
+
+      expect(result.current[0].text).toBe("");
+      expect(result.current[0].rect).toBeNull();
+    } finally {
+      Object.defineProperty(window, "getSelection", {
+        configurable: true,
+        writable: true,
+        value: originalGetSelection,
+      });
+    }
+  });
+
+  it("returns empty selection when non-collapsed selection produces empty text", () => {
+    expect.hasAssertions();
+    vi.spyOn(window, "getSelection").mockReturnValue({
+      isCollapsed: false,
+      toString: () => "",
+      rangeCount: 0,
+      anchorOffset: 0,
+      focusOffset: 0,
+      anchorNode: null,
+      focusNode: null,
+    } as unknown as Selection);
+
+    const { result } = renderHook(() => useTextSelection());
+
+    act(() => {
+      fireSelectionChange();
+    });
+
+    expect(result.current[0].text).toBe("");
+  });
+
+  it("handles selection with rangeCount === 0 without reading range rect", () => {
+    expect.hasAssertions();
+    const node = document.createTextNode("no-range");
+    vi.spyOn(window, "getSelection").mockReturnValue({
+      isCollapsed: false,
+      toString: () => "no-range",
+      rangeCount: 0,
+      anchorOffset: 0,
+      focusOffset: 8,
+      anchorNode: node,
+      focusNode: node,
+    } as unknown as Selection);
+
+    const { result } = renderHook(() => useTextSelection());
+
+    act(() => {
+      fireSelectionChange();
+    });
+
+    expect(result.current[0]).toEqual({
+      text: "no-range",
+      rect: null,
+      startOffset: 0,
+      endOffset: 8,
+      anchorNode: node,
+      focusNode: node,
+    });
+  });
 });

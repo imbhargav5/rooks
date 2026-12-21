@@ -15,12 +15,12 @@ type CallbackType<Args extends unknown[], R> = (...args: Args) => R;
  * @returns A fresh callback.
  * @see https://rooks.vercel.app/docs/hooks/useFreshCallback
  */
-function useFreshCallback<T, R = void>(
-  callback: LegacyCallbackType<T, R>
-): LegacyCallbackType<T, R>;
 function useFreshCallback<Args extends unknown[], R = void>(
   callback: CallbackType<Args, R>
 ): CallbackType<Args, R>;
+function useFreshCallback<T, R = void>(
+  callback: LegacyCallbackType<T, R>
+): LegacyCallbackType<T, R>;
 function useFreshCallback(
   callback: (...args: never[]) => unknown
 ): (...args: never[]) => unknown {

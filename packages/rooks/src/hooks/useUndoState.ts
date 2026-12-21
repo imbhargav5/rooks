@@ -39,15 +39,11 @@ const useUndoState = <T>(
   const push: UseUndoStatePushFunction<ExcludeFunction<T>> = useCallback(
     (argument) => {
       return setValue((current) => {
-        if (!(0 in current)) {
-          return current;
-        }
-
         const restValues =
           current.length >= maxSize ? current.slice(0, maxSize) : current;
 
         if (isUndoStateUpdater(argument)) {
-          return [argument(current[0]), ...restValues];
+          return [argument(current[0] as ExcludeFunction<T>), ...restValues];
         } else {
           return [argument, ...restValues];
         }

@@ -93,4 +93,16 @@ describe("useBoundingclientrect", () => {
       expect(screen.getByTestId("position")).toHaveTextContent("10,20");
     });
   });
+
+  it("returns null when the ref is not attached to a DOM element", () => {
+    function NullRefComponent() {
+      const ref = useRef<HTMLDivElement | null>(null);
+      const rect = useBoundingclientrect(ref);
+      return <div data-testid="null-rect">{rect ? "Has rect" : "No rect"}</div>;
+    }
+
+    render(<NullRefComponent />);
+    expect(screen.getByTestId("null-rect")).toHaveTextContent("No rect");
+    expect(mockGetBoundingClientRect).not.toHaveBeenCalled();
+  });
 });

@@ -3,7 +3,7 @@
  * @description Fires a callback when an element is hovered for a while
  * @see {@link https://rooks.vercel.app/docs/hooks/useOnLongHover}
  */
-import { HTMLElementOrNull } from "@/utils/utils";
+import type { CallbackRef, HTMLElementOrNull } from "@/utils/utils";
 import { useCallback, useEffect, useState } from "react";
 import { useFreshCallback } from "./useFreshCallback";
 import { useTimeoutWhen } from "./useTimeoutWhen";
@@ -15,7 +15,7 @@ interface LongHoverOptions {
 const useOnLongHover = (
   callback: () => void,
   { duration = 300 }: LongHoverOptions = {}
-) => {
+): CallbackRef => {
   const [targetNode, setTargetNode] = useState<HTMLElementOrNull>(null);
 
   const ref = useCallback((node: HTMLElement | null) => {
@@ -35,7 +35,7 @@ const useOnLongHover = (
     setIsHovering(true);
   }, []);
 
-  const handleOnMouseLeave = useCallback((_: MouseEvent) => {
+  const handleOnMouseLeave = useCallback(() => {
     setIsHovering(false);
   }, []);
 

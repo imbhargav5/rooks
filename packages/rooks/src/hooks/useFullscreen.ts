@@ -168,10 +168,19 @@ const FullscreenApi = {
 };
 
 interface UseFullscreenProps {
-  target?: RefObject<Element>;
+  target?: RefObject<Element | null>;
   onChange?: (event: Event) => void;
   onError?: (event: Event) => void;
   requestFullScreenOptions?: FullscreenOptions;
+}
+
+interface UseFullscreenReturn {
+  isFullscreenAvailable: boolean;
+  fullscreenElement: Element | null;
+  isFullscreenEnabled: boolean;
+  enableFullscreen: () => Promise<void>;
+  disableFullscreen: () => Promise<void>;
+  toggleFullscreen: () => Promise<void>;
 }
 
 /**
@@ -192,7 +201,7 @@ interface UseFullscreenProps {
  * @return {() => Promise<void>} returns.disableFullscreen - The function to disable fullscreen.
  * @return {() => Promise<void>} returns.toggleFullscreen - The function to toggle fullscreen.
  */
-function useFullscreen(props: UseFullscreenProps = {}) {
+function useFullscreen(props: UseFullscreenProps = {}): UseFullscreenReturn {
   const { target, onChange, onError, requestFullScreenOptions } = props;
 
   const [isFullscreenAvailable, setIsFullscreenAvailable] =

@@ -189,4 +189,22 @@ describe("useSize", () => {
     hook.unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("handles missing getComputedStyle and falsy devicePixelRatio", () => {
+    vi.stubGlobal("getComputedStyle", undefined);
+    vi.stubGlobal("devicePixelRatio", 0);
+    const el = makeEl();
+    const { result } = renderHook(() =>
+      useSize({ box: "device-pixel-content-box" })
+    );
+    act(() => result.current[0](el));
+    expect(result.current[1]).toEqual({ width: 100, height: 50 });
+
+    act(() =>
+      instances[0].cb([
+        { target: el, devicePixelContentBoxSize: [sz(15, 25)] as never },
+      ])
+    );
+    expect(result.current[1]).toEqual({ width: 15, height: 25 });
+  });
 });

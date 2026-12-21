@@ -244,4 +244,23 @@ describe("useOnLongPress behavior", () => {
     expect(onClick).toHaveBeenCalledTimes(2);
     expect(getByTestId("count").textContent).toBe("2");
   });
+
+  it("works with default options and invokes default onClick handler on release", () => {
+    expect.assertions(1);
+
+    const TestComponent = () => {
+      const longPressRef = useOnLongPress(callback);
+      return <button ref={longPressRef}>Default Long Press</button>;
+    };
+
+    const { getByText } = render(<TestComponent />);
+    const button = getByText("Default Long Press");
+
+    act(() => {
+      fireEvent.mouseDown(button);
+      fireEvent.mouseUp(button);
+    });
+
+    expect(callback).not.toHaveBeenCalled();
+  });
 });

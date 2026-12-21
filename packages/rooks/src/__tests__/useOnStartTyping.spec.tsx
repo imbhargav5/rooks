@@ -220,4 +220,31 @@ describe("useOnStartTyping", () => {
         expect(input.value).toBe("hello");
         expect(input).toBe(document.activeElement);
     });
+
+    it("should trigger callback when document.activeElement is null", () => {
+        expect.hasAssertions();
+        const callback = vi.fn();
+        const originalDescriptor = Object.getOwnPropertyDescriptor(
+            Document.prototype,
+            "activeElement"
+        );
+        Object.defineProperty(document, "activeElement", {
+            configurable: true,
+            get: () => null,
+        });
+
+        try {
+            renderHook(() => useOnStartTyping(callback));
+            act(() => {
+                fireKeydown("a");
+            });
+            expect(callback).toHaveBeenCalledTimes(1);
+        } finally {
+            if (originalDescriptor) {
+                Object.defineProperty(document, "activeElement", originalDescriptor);
+            } else {
+                delete (document as unknown as { activeElement?: unknown }).activeElement;
+            }
+        }
+    });
 }); 

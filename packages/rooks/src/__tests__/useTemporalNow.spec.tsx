@@ -384,4 +384,14 @@ describe("useTemporalNow", () => {
 
     expect(result.current?.toPlainDate().toString()).toBe("2024-01-02");
   });
+
+  it("should default to system time zone for day precision and zoned kind when timeZone is omitted", () => {
+    expect.hasAssertions();
+    const { result } = renderHook(() =>
+      useTemporalNow({ kind: "zoned", precision: "day" })
+    );
+
+    expect(result.current).not.toBeNull();
+    expect(typeof result.current?.timeZoneId).toBe("string");
+  });
 });

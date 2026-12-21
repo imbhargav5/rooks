@@ -372,4 +372,15 @@ describe("useTemporalAge", () => {
 
     expect(result.current).not.toBeNull();
   });
+
+  it("should default to the system time zone when timeZone is omitted", () => {
+    expect.hasAssertions();
+
+    const { result } = renderHook(() =>
+      useTemporalAge({ date: "2000-01-01" })
+    );
+
+    expect(result.current).not.toBeNull();
+    expect(result.current!.years).toBeGreaterThanOrEqual(24);
+  });
 });

@@ -124,19 +124,16 @@ function readSelectionState(
  * @see https://rooks.vercel.app/docs/hooks/useTextSelection
  */
 function useTextSelection(
-  target?: RefObject<HTMLElement>
+  target?: RefObject<HTMLElement | null>
 ): [TextSelectionState] {
   const cacheRef = useRef<TextSelectionState>(initialSelectionState);
 
   // Store target in a ref so the subscribe function stays stable across renders
-  const targetRef = useRef<RefObject<HTMLElement> | undefined>(target);
+  const targetRef = useRef<RefObject<HTMLElement | null> | undefined>(target);
   targetRef.current = target;
 
   const subscribe = useCallback((onStoreChange: () => void) => {
-    if (typeof document === "undefined") {
-      return () => {};
-    }
-
+    // useSyncExternalStore only subscribes on the client.
     const handleSelectionChange = () => {
       cacheRef.current = readSelectionState(
         targetRef.current?.current ?? null

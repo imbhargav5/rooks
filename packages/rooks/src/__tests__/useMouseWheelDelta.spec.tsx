@@ -103,4 +103,16 @@ describe("useMouseWheelDelta", () => {
     expect(newDelta).toBe(150);
     expect(newVelocity).toBe(1.5);
   });
+
+  it("returns zero velocity when consecutive wheel events have identical timestamps", () => {
+    expect.hasAssertions();
+    const { result } = renderHook(() => useMouseWheelDelta());
+
+    act(() => {
+      fireEvent.wheel(document, { deltaY: 20 });
+      fireEvent.wheel(document, { deltaY: 40 });
+    });
+
+    expect(result.current).toEqual({ delta: 40, velocity: 0 });
+  });
 });

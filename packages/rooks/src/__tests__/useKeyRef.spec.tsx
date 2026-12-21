@@ -192,5 +192,11 @@ describe("when", () => {
       fireEvent.keyDown(inputElement, { charCode: 82, code: "keyR", key: "r" });
     });
     expect(valueElement.innerHTML).toBe("3");
+
+    // Non-matching key on target element should not trigger callback
+    act(() => {
+      fireEvent.keyDown(inputElement, { charCode: 83, code: "keyS", key: "s" });
+    });
+    expect(valueElement.innerHTML).toBe("3");
   });
 });

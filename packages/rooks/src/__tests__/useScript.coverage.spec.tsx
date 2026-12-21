@@ -268,4 +268,29 @@ describe("useScript coverage", () => {
     expect(r2.current).toEqual({ status: "idle", error: null, script: null });
     u2();
   });
+
+  it("ignores unrelated script elements, registers additional keys on existing record, and handles already-ready shared records", () => {
+    const otherScript = document.createElement("script");
+    otherScript.src = "https://cdn.example.com/unrelated.js";
+    document.body.appendChild(otherScript);
+
+    const url = "https://cdn.example.com/shared-key.js";
+    const first = renderHook(() => useScript(url));
+    expect(first.result.current.status).toBe("loading");
+
+    // Mark script as ready before second subscriber attaches with an extra id key
+    act(() => {
+      first.result.current.script?.dispatchEvent(new Event("load"));
+    });
+    expect(first.result.current.status).toBe("ready");
+
+    // Second subscriber shares src and introduces a new id key while status is already "ready"
+    const second = renderHook(() => useScript(url, { id: "shared-extra-id" }));
+    expect(second.result.current.status).toBe("ready");
+    expect(second.result.current.script).toBe(first.result.current.script);
+
+    second.unmount();
+    first.unmount();
+    otherScript.remove();
+  });
 });

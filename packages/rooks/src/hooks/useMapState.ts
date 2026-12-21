@@ -8,10 +8,8 @@ import { useCallback, useState } from "react";
  * @see https://rooks.vercel.app/docs/hooks/useMapState
  */
 function useMapState<
-  T extends {
-    [key: string]: unknown;
-  },
-  K extends keyof T
+  T extends object,
+  K extends keyof T = keyof T
 >(
   initialValue: T
 ): [
@@ -21,13 +19,13 @@ function useMapState<
       remove: (key: K) => void;
       removeAll: () => void;
       removeMultiple: (...keys: K[]) => void;
-      set: (key: K, value: T[K]) => void;
+      set: <Key extends K>(key: Key, value: T[Key]) => void;
       setMultiple: (next: Partial<T>) => void;
     }
   ] {
   const [map, setMap] = useState(initialValue);
 
-  const set = useCallback((key: K, value: T[K]) => {
+  const set = useCallback(<Key extends K>(key: Key, value: T[Key]) => {
     setMap((currentMap) => ({
       ...currentMap,
       [key]: value,
@@ -78,12 +76,12 @@ function useMapState<
 
   const removeAll = useCallback(() => {
     setMap((currentMap) => {
-      const nextMap = { ...currentMap };
+      const nextMap = { ...currentMap } as Record<string, unknown>;
       for (const key of Object.keys(nextMap)) {
         delete nextMap[key];
       }
 
-      return nextMap;
+      return nextMap as T;
     });
   }, [setMap]);
 

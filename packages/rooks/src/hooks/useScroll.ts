@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { noop } from "@/utils/noop";
 import type { CallbackRef, HTMLElementOrNull } from "@/utils/utils";
 import { useFreshRef } from "./useFreshRef";
@@ -54,12 +54,16 @@ function useScroll(options: UseScrollOptions = {}): [CallbackRef, ScrollState] {
   const lastRunRef = useRef<number | null>(null);
   const onScrollRef = useFreshRef(onScroll, true);
 
-  const updateScrollState = useMemo(
-    () => () => {
-      if (!node || disabled) {
-        return;
-      }
+  useEffect(() => {
+    if (disabled || !node) {
+      scrollStateRef.current = defaultScrollState;
+      // Reset the snapshot when its external observation source is detached.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setScrollState(defaultScrollState);
+      return noop;
+    }
 
+    const updateScrollState = () => {
       const nextState = readScrollState(node);
       const unchanged = (
         Object.keys(nextState) as Array<keyof ScrollState>
@@ -72,52 +76,38 @@ function useScroll(options: UseScrollOptions = {}): [CallbackRef, ScrollState] {
       scrollStateRef.current = nextState;
       setScrollState(nextState);
       onScrollRef.current?.(nextState);
-    },
-    [disabled, node, onScrollRef]
-  );
-
-  const scheduleUpdate = useMemo(() => {
-    if (throttleMs <= 0) {
-      return updateScrollState;
-    }
-
-    return () => {
-      const now = Date.now();
-      const elapsed =
-        lastRunRef.current === null
-          ? Number.POSITIVE_INFINITY
-          : now - lastRunRef.current;
-      const remaining = throttleMs - elapsed;
-
-      if (remaining <= 0) {
-        if (timeoutRef.current !== null) {
-          window.clearTimeout(timeoutRef.current);
-          timeoutRef.current = null;
-        }
-
-        lastRunRef.current = now;
-        updateScrollState();
-        return;
-      }
-
-      if (timeoutRef.current === null) {
-        timeoutRef.current = window.setTimeout(() => {
-          timeoutRef.current = null;
-          lastRunRef.current = Date.now();
-          updateScrollState();
-        }, remaining);
-      }
     };
-  }, [throttleMs, updateScrollState]);
 
-  useEffect(() => {
-    if (disabled || !node) {
-      scrollStateRef.current = defaultScrollState;
-      // Reset the snapshot when its external observation source is detached.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setScrollState(defaultScrollState);
-      return noop;
-    }
+    const scheduleUpdate =
+      throttleMs <= 0
+        ? updateScrollState
+        : () => {
+            const now = Date.now();
+            const elapsed =
+              lastRunRef.current === null
+                ? Number.POSITIVE_INFINITY
+                : now - lastRunRef.current;
+            const remaining = throttleMs - elapsed;
+
+            if (remaining <= 0) {
+              if (timeoutRef.current !== null) {
+                window.clearTimeout(timeoutRef.current);
+                timeoutRef.current = null;
+              }
+
+              lastRunRef.current = now;
+              updateScrollState();
+              return;
+            }
+
+            if (timeoutRef.current === null) {
+              timeoutRef.current = window.setTimeout(() => {
+                timeoutRef.current = null;
+                lastRunRef.current = Date.now();
+                updateScrollState();
+              }, remaining);
+            }
+          };
 
     const handleScroll = () => {
       scheduleUpdate();
@@ -177,7 +167,7 @@ function useScroll(options: UseScrollOptions = {}): [CallbackRef, ScrollState] {
       }
       lastRunRef.current = null;
     };
-  }, [disabled, node, scheduleUpdate]);
+  }, [disabled, node, onScrollRef, throttleMs]);
 
   return [ref as (node: HTMLElementOrNull) => void, scrollState];
 }

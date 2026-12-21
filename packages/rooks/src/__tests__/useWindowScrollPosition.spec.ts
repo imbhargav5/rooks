@@ -47,5 +47,72 @@ describe("useWindowScrollPosition", () => {
 
       expect(result.current).toEqual({ scrollX: 0, scrollY: 0 });
     });
+
+    it("recalculates scroll position on window resize", () => {
+      expect.hasAssertions();
+      const { result } = renderHook(() => useWindowScrollPosition());
+
+      act(() => {
+        Object.defineProperty(window, "scrollX", {
+          value: 45,
+          configurable: true,
+          writable: true,
+        });
+        Object.defineProperty(window, "scrollY", {
+          value: 90,
+          configurable: true,
+          writable: true,
+        });
+        fireEvent(window, new Event("resize"));
+      });
+
+      expect(result.current).toEqual({ scrollX: 45, scrollY: 90 });
+
+      Object.defineProperty(window, "scrollX", {
+        value: 0,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(window, "scrollY", {
+        value: 0,
+        configurable: true,
+        writable: true,
+      });
+    });
+
+    it("falls back to pageXOffset and pageYOffset when scrollX/scrollY are undefined", () => {
+      expect.hasAssertions();
+      const origScrollX = Object.getOwnPropertyDescriptor(window, "scrollX");
+      const origScrollY = Object.getOwnPropertyDescriptor(window, "scrollY");
+      const origPageX = Object.getOwnPropertyDescriptor(window, "pageXOffset");
+      const origPageY = Object.getOwnPropertyDescriptor(window, "pageYOffset");
+
+      try {
+        Object.defineProperty(window, "scrollX", {
+          value: undefined,
+          configurable: true,
+        });
+        Object.defineProperty(window, "scrollY", {
+          value: undefined,
+          configurable: true,
+        });
+        Object.defineProperty(window, "pageXOffset", {
+          value: 123,
+          configurable: true,
+        });
+        Object.defineProperty(window, "pageYOffset", {
+          value: 456,
+          configurable: true,
+        });
+
+        const { result } = renderHook(() => useWindowScrollPosition());
+        expect(result.current).toEqual({ scrollX: 123, scrollY: 456 });
+      } finally {
+        if (origScrollX) Object.defineProperty(window, "scrollX", origScrollX);
+        if (origScrollY) Object.defineProperty(window, "scrollY", origScrollY);
+        if (origPageX) Object.defineProperty(window, "pageXOffset", origPageX);
+        if (origPageY) Object.defineProperty(window, "pageYOffset", origPageY);
+      }
+    });
   });
 });

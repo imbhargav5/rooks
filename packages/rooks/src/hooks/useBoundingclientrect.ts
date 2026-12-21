@@ -1,4 +1,4 @@
-import type { MutableRefObject } from "react";
+import type { RefObject } from "react";
 import { useState, useCallback } from "react";
 import { useDidMount } from "./useDidMount";
 import { useMutationObserver } from "./useMutationObserver";
@@ -19,7 +19,7 @@ function getBoundingClientRect(element: HTMLElement): DOMRect | null {
  * @see https://rooks.vercel.app/docs/hooks/useBoundingclientrect
  */
 function useBoundingclientrect(
-  ref: MutableRefObject<HTMLElement | null>
+  ref: RefObject<HTMLElement | null>
 ): DOMRect | null {
   const [domRect, setDomRect] = useState<DOMRect | null>(null);
 

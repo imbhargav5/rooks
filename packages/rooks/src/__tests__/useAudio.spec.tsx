@@ -845,4 +845,38 @@ describe("useAudio", () => {
     expect(removeEventListenerSpy).toHaveBeenCalledWith("ratechange", expect.any(Function));
     expect(removeEventListenerSpy).toHaveBeenCalledWith("error", expect.any(Function));
   });
+
+  it("should ignore null node passed to audioCallbackRef", () => {
+    const { result } = renderHook(() => useAudio());
+    const [audioRef] = result.current;
+
+    expect(() => {
+      act(() => {
+        audioRef(null);
+      });
+    }).not.toThrow();
+  });
+
+  it("should handle volumechange without firing mute/unmute when muted state is unchanged", () => {
+    const onMute = vi.fn();
+    const onUnmute = vi.fn();
+    const onVolumeChange = vi.fn();
+    const { result } = renderHook(() => useAudio({}, { onMute, onUnmute, onVolumeChange }));
+    const [audioRef] = result.current;
+
+    act(() => {
+      audioRef(mockAudioElement);
+    });
+
+    act(() => {
+      mockAudioElement.volume = 0.4;
+      mockAudioElement.dispatchEvent(new Event("volumechange"));
+    });
+
+    expect(result.current[1].volume).toBe(0.4);
+    expect(result.current[1].isMuted).toBe(false);
+    expect(onVolumeChange).toHaveBeenCalledWith(0.4);
+    expect(onMute).not.toHaveBeenCalled();
+    expect(onUnmute).not.toHaveBeenCalled();
+  });
 });

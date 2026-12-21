@@ -34,10 +34,6 @@ function useDebouncedEffect(
     const cleanupRef = useRef<void | (() => void)>(undefined);
 
     const wrappedEffect = () => {
-        // Call cleanup from previous effect if it exists
-        if (typeof cleanupRef.current === "function") {
-            cleanupRef.current();
-        }
         // Run the effect and store the new cleanup
         cleanupRef.current = effect();
     };

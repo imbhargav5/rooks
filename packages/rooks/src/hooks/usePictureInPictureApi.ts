@@ -18,7 +18,7 @@ type PictureInPictureApi = {
  * @returns Object containing PiP state and control functions
  * @see https://rooks.vercel.app/docs/hooks/usePictureInPictureApi
  */
-function usePictureInPictureApi(videoRef: RefObject<HTMLVideoElement>): PictureInPictureApi {
+function usePictureInPictureApi(videoRef: RefObject<HTMLVideoElement | null>): PictureInPictureApi {
   const [isPiPActive, setIsPiPActive] = useState(false);
   const [isSupported, setIsSupported] = useState(false);
   const [error, setError] = useState<Error | null>(null);

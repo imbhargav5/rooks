@@ -578,4 +578,35 @@ describe("useEventListener", () => {
       expect(callback).toHaveBeenCalledTimes(1);
     }
   );
+
+  it("supports boolean capture listenerOptions", () => {
+    expect.hasAssertions();
+    const target = document.createElement("div");
+    const addSpy = vi.spyOn(target, "addEventListener");
+    const removeSpy = vi.spyOn(target, "removeEventListener");
+    const callback = vi.fn();
+
+    const { rerender, unmount } = renderHook(
+      ({ capture }: { capture: boolean }) =>
+        useEventListener("click", callback, {
+          target,
+          listenerOptions: capture,
+        }),
+      { initialProps: { capture: true } }
+    );
+
+    expect(addSpy).toHaveBeenCalledWith("click", expect.any(Function), true);
+
+    act(() => {
+      target.dispatchEvent(new MouseEvent("click"));
+    });
+    expect(callback).toHaveBeenCalledTimes(1);
+
+    rerender({ capture: false });
+    expect(removeSpy).toHaveBeenCalledWith("click", expect.any(Function), true);
+    expect(addSpy).toHaveBeenCalledWith("click", expect.any(Function), false);
+
+    unmount();
+    expect(removeSpy).toHaveBeenCalledWith("click", expect.any(Function), false);
+  });
 });

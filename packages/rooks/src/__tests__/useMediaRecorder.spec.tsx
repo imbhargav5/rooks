@@ -394,4 +394,85 @@ describe("useMediaRecorder", () => {
 
     expect(result.current.data).toBeInstanceOf(Blob);
   });
+
+  it("should set error when startRecording is called before recorder is initialized (null stream)", () => {
+    expect.hasAssertions();
+    const { result } = renderHook(() => useMediaRecorder(null));
+
+    act(() => {
+      result.current.startRecording();
+    });
+
+    expect(result.current.error?.message).toBe("MediaRecorder not initialized");
+  });
+
+  it("should handle onerror without error property and non-Error throws across methods", () => {
+    expect.hasAssertions();
+    // 1. Non-Error thrown during construction
+    mockMediaRecorderConstructor.mockImplementationOnce(function () {
+      throw "constructor string error";
+    });
+    const ctorResult = renderHook(() => useMediaRecorder(mockStream));
+    expect(ctorResult.result.current.error?.message).toBe(
+      "Failed to create MediaRecorder"
+    );
+    ctorResult.unmount();
+
+    // 2. Unknown error in onerror event
+    const { result } = renderHook(() =>
+      useMediaRecorder(mockStream, { mimeType: "audio/webm" })
+    );
+    act(() => {
+      mockMediaRecorder.onerror(new Event("error"));
+    });
+    expect(result.current.error?.message).toBe(
+      "MediaRecorder error: Unknown error"
+    );
+
+    // 3. Non-Error thrown in start, pause, resume, stop
+    mockMediaRecorder.start.mockImplementationOnce(() => {
+      throw "start string error";
+    });
+    act(() => {
+      result.current.startRecording();
+    });
+    expect(result.current.error?.message).toBe("Failed to start recording");
+
+    // Start normally
+    act(() => {
+      result.current.startRecording();
+    });
+    expect(result.current.recordingState).toBe("recording");
+
+    mockMediaRecorder.pause.mockImplementationOnce(() => {
+      throw "pause string error";
+    });
+    act(() => {
+      result.current.pauseRecording();
+    });
+    expect(result.current.error?.message).toBe("Failed to pause recording");
+
+    // Pause normally
+    act(() => {
+      result.current.pauseRecording();
+    });
+    expect(result.current.recordingState).toBe("paused");
+
+    mockMediaRecorder.resume.mockImplementationOnce(() => {
+      throw "resume string error";
+    });
+    act(() => {
+      result.current.resumeRecording();
+    });
+    expect(result.current.error?.message).toBe("Failed to resume recording");
+
+    // Stop throws non-Error
+    mockMediaRecorder.stop.mockImplementationOnce(() => {
+      throw "stop string error";
+    });
+    act(() => {
+      result.current.stopRecording();
+    });
+    expect(result.current.error?.message).toBe("Failed to stop recording");
+  });
 });

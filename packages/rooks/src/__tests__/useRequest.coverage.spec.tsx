@@ -312,4 +312,232 @@ describe("useRequest coverage", () => {
     });
     expect(service).toHaveBeenCalledTimes(2);
   });
+
+  it("supports functional updater in mutate and non-async refresh() including rejection", async () => {
+    let shouldFail = false;
+    const service = vi.fn(async () => {
+      if (shouldFail) {
+        throw new Error("refresh failed");
+      }
+      return "initial";
+    });
+    const { result } = renderHook(() => useRequest(service));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.data).toBe("initial");
+
+    act(() => {
+      result.current.mutate((prev) => `${prev}-updated`);
+    });
+    expect(result.current.data).toBe("initial-updated");
+
+    // Non-async refresh() success and swallowed rejection
+    act(() => {
+      result.current.refresh();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(service).toHaveBeenCalledTimes(2);
+
+    shouldFail = true;
+    act(() => {
+      result.current.refresh();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(result.current.error?.message).toBe("refresh failed");
+  });
+
+  it("handles pollingWhenHidden cleanup, visibilitychange when idle, single debounced call, and refreshDeps rejection", async () => {
+    const service = vi.fn(async () => "ok");
+    const { unmount } = renderHook(() =>
+      useRequest(service, { pollingInterval: 50, pollingWhenHidden: true })
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    unmount();
+
+    // visibilitychange when not polling (nextParams is null)
+    const idleHook = renderHook(() => useRequest(service, { manual: true }));
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: false,
+    });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    idleHook.unmount();
+
+    // Single debounced invocation hitting initial debounce timeout callback
+    const debouncedService = vi.fn(async (v: string) => v);
+    const debouncedHook = renderHook(() =>
+      useRequest(debouncedService, { manual: true, debounceWait: 40 })
+    );
+    let promise!: Promise<string>;
+    act(() => {
+      promise = debouncedHook.result.current.runAsync("solo");
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(40);
+    });
+    await expect(promise).resolves.toBe("solo");
+    debouncedHook.unmount();
+
+    // refreshDeps change when service rejects
+    let failOnDep = false;
+    const depService = vi.fn(async () => {
+      if (failOnDep) {
+        throw new Error("dep fail");
+      }
+      return "ok";
+    });
+    const depHook = renderHook(
+      ({ dep }) => useRequest(depService, { refreshDeps: [dep] }),
+      { initialProps: { dep: 1 } }
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    failOnDep = true;
+    depHook.rerender({ dep: 2 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(depHook.result.current.error?.message).toBe("dep fail");
+    depHook.unmount();
+  });
+
+  it("handles stale request guards across retryInterval throw, retry delay cancel race, and stale timer callbacks", async () => {
+    // 1. retryInterval throws after cancelling the active request
+    let cancelRef: (() => void) | null = null;
+    const failService = vi.fn(async () => {
+      throw new Error("boom");
+    });
+    const hook1 = renderHook(() =>
+      useRequest(failService, {
+        manual: true,
+        retryCount: 1,
+        retryInterval: () => {
+          cancelRef?.();
+          throw new Error("interval error after cancel");
+        },
+      })
+    );
+    cancelRef = hook1.result.current.cancel;
+    await expect(
+      act(async () => {
+        await hook1.result.current.runAsync();
+      })
+    ).rejects.toThrow("interval error after cancel");
+    expect(hook1.result.current.error).toBeNull();
+    hook1.unmount();
+
+    // 2. retry delay timer resolves, then cancel() runs synchronously before microtask resumes
+    const retryService = vi.fn(async () => {
+      throw new Error("attempt fail");
+    });
+    const hook2 = renderHook(() =>
+      useRequest(retryService, {
+        manual: true,
+        retryCount: 1,
+        retryInterval: 50,
+      })
+    );
+    let retryPromise!: Promise<never>;
+    act(() => {
+      retryPromise = hook2.result.current.runAsync();
+    });
+    retryPromise.catch(() => {});
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      vi.advanceTimersByTime(50);
+      hook2.result.current.cancel();
+    });
+    await expect(retryPromise).rejects.toThrow("Request cancelled");
+    hook2.unmount();
+
+    // 3. Stale timer callbacks when clearTimeout is a no-op (polling, loadingDelay, retryDelay, debounce pendingCall)
+    const clearTimeoutSpy = vi
+      .spyOn(window, "clearTimeout")
+      .mockImplementation(() => {});
+    try {
+      // Stale polling & loadingDelay timers
+      const delayedService = vi.fn(
+        () => new Promise<string>(() => {})
+      );
+      const hook3 = renderHook(() =>
+        useRequest(delayedService, {
+          manual: true,
+          loadingDelay: 30,
+        })
+      );
+      act(() => {
+        hook3.result.current.run();
+        hook3.result.current.cancel();
+        vi.advanceTimersByTime(30);
+      });
+      expect(hook3.result.current.loading).toBe(false);
+      hook3.unmount();
+
+      // Stale polling timer after cancel clears pollingParamsRef
+      const pollService = vi.fn(async () => "polled");
+      const hook4 = renderHook(() =>
+        useRequest(pollService, { pollingInterval: 40 })
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      act(() => {
+        hook4.result.current.cancel();
+        vi.advanceTimersByTime(40);
+      });
+      expect(pollService).toHaveBeenCalledTimes(1);
+      hook4.unmount();
+
+      // Stale debounce timer invoking invokePendingCall after cancel cleared pendingCallRef
+      const debounceService = vi.fn(async () => "d");
+      const hook5 = renderHook(() =>
+        useRequest(debounceService, { manual: true, debounceWait: 40 })
+      );
+      act(() => {
+        hook5.result.current.run();
+        hook5.result.current.cancel();
+        vi.advanceTimersByTime(40);
+      });
+      expect(debounceService).not.toHaveBeenCalled();
+      hook5.unmount();
+
+      // Stale retryDelay timer firing after cancel cleared retryDelayRef
+      const retryFailService = vi.fn(async () => {
+        throw new Error("retry err");
+      });
+      const hook6 = renderHook(() =>
+        useRequest(retryFailService, {
+          manual: true,
+          retryCount: 1,
+          retryInterval: 40,
+        })
+      );
+      act(() => {
+        hook6.result.current.run();
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      act(() => {
+        hook6.result.current.cancel();
+        vi.advanceTimersByTime(40);
+      });
+      expect(retryFailService).toHaveBeenCalledTimes(1);
+      hook6.unmount();
+    } finally {
+      clearTimeoutSpy.mockRestore();
+    }
+  });
 });

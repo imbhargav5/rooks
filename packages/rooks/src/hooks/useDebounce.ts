@@ -12,7 +12,7 @@ export interface DebounceSettings {
 }
 
 // Lodash's debounced callback shape used internally.
-type DebouncedFunction<T extends (...args: any[]) => any> = T & {
+type DebouncedFunction<T extends AnyFunction> = T & {
   cancel(): void;
   flush(): ReturnType<T> | undefined;
 };
@@ -36,7 +36,7 @@ function useDebounce<T extends AnyFunction>(
   callback: T,
   wait?: number,
   options?: DebounceSettings
-) {
+): DebouncedFunction<T> {
   const createDebouncedCallback = useCallback(
     (function_: CanAlsoReturnVoid<T>) => {
       return debounce(function_, wait, options) as DebouncedFunction<T>;

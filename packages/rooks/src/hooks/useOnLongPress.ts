@@ -3,7 +3,7 @@
  * @description Fire a callback on long press
  * @see {@link https://rooks.vercel.app/docs/hooks/useOnLongPress}
  */
-import { HTMLElementOrNull } from "@/utils/utils";
+import type { CallbackRef, HTMLElementOrNull } from "@/utils/utils";
 import { useCallback, useEffect, useState } from "react";
 import { useFreshCallback } from "./useFreshCallback";
 import { useTimeoutWhen } from "./useTimeoutWhen";
@@ -18,7 +18,7 @@ const defaultOnClick = () => {};
 const useOnLongPress = (
   callback: () => void,
   { onClick, duration = 300 }: LongPressOptions = {}
-) => {
+): CallbackRef => {
   const [targetNode, setTargetNode] = useState<HTMLElementOrNull>(null);
 
   const ref = useCallback((node: HTMLElement | null) => {
@@ -29,7 +29,7 @@ const useOnLongPress = (
   const freshClick = useFreshCallback(onClick ?? defaultOnClick);
   useTimeoutWhen(freshCallback, duration, isPressing);
 
-  const start = useCallback((_: MouseEvent | TouchEvent) => {
+  const start = useCallback(() => {
     setIsPressing(true);
   }, []);
 

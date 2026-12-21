@@ -45,7 +45,7 @@ function useFileDropRef(
   const freshOnDragLeave = useFreshCallback(onDragLeave);
 
   const fileIsValid = useCallback(
-    (file: File): { valid: boolean; reason?: string } => {
+    (file: File): { valid: true } | { valid: false; reason: string } => {
       if (accept && !accept.includes(file.type)) {
         return { valid: false, reason: "File type not allowed" };
       }
@@ -79,10 +79,7 @@ function useFileDropRef(
             freshOnFileAccepted(file);
           } else {
             rejectedFiles.push(file);
-            freshOnFileRejected(
-              file,
-              validationResult.reason || "Unknown reason"
-            );
+            freshOnFileRejected(file, validationResult.reason);
           }
         });
       }

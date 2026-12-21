@@ -522,6 +522,56 @@ describe("useFetch", () => {
         expect(result.current.error).toBeNull();
     });
 
+    it("should bail out when startFetch is called after unmount", async () => {
+        const { result, unmount } = renderHook(() =>
+            useFetch("https://api.example.com/after-unmount")
+        );
+        const staleStartFetch = result.current.startFetch;
+        unmount();
+
+        await act(async () => {
+            await staleStartFetch();
+        });
+
+        expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("should abort before starting fetch if onFetch unmounts the component", async () => {
+        let unmountRef: () => void = () => {};
+        const onFetch = vi.fn(() => {
+            unmountRef();
+        });
+
+        const { result, unmount } = renderHook(() =>
+            useFetch("https://api.example.com/unmount-in-onfetch", { onFetch })
+        );
+        unmountRef = unmount;
+
+        await act(async () => {
+            await result.current.startFetch();
+        });
+
+        expect(onFetch).toHaveBeenCalledTimes(1);
+        expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it("should wrap non-Error rejections in an Error instance", async () => {
+        const onError = vi.fn();
+        mockFetch.mockRejectedValueOnce("network string failure");
+
+        const { result } = renderHook(() =>
+            useFetch("https://api.example.com/non-error", { onError })
+        );
+
+        await act(async () => {
+            await result.current.startFetch();
+        });
+
+        expect(result.current.error).toBeInstanceOf(Error);
+        expect(result.current.error?.message).toBe("network string failure");
+        expect(onError).toHaveBeenCalledWith(expect.any(Error));
+    });
+
 });
 
 interface User {

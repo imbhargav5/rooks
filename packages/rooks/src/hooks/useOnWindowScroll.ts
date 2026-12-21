@@ -12,7 +12,7 @@ import { useGlobalObjectEventListener } from "./useGlobalObjectEventListener";
  *
  */
 function useOnWindowScroll(
-  callback: EventListener,
+  callback: (event: WindowEventMap["scroll"]) => void,
   when = true,
   isLayoutEffect = false
 ): void {

@@ -8,7 +8,7 @@ type WorkerStatus = "idle" | "running" | "success" | "error" | "terminated";
 /**
  * Return value for the useWebWorker hook
  */
-interface UseWebWorkerReturnValue<T = any, TMessage = any> {
+interface UseWebWorkerReturnValue<T = unknown, TMessage = unknown> {
   /**
    * Post a message to the web worker
    * @param message - The message to send to the worker
@@ -78,7 +78,7 @@ interface UseWebWorkerReturnValue<T = any, TMessage = any> {
  *
  * @see https://rooks.vercel.app/docs/hooks/useWebWorker
  */
-function useWebWorker<T = any, TMessage = any>(
+function useWebWorker<T = unknown, TMessage = unknown>(
   workerUrl: string
 ): UseWebWorkerReturnValue<T, TMessage> {
   const [status, setStatus] = useState<WorkerStatus>("idle");

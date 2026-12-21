@@ -16,12 +16,15 @@ type Subscriber = () => void;
 
 const subscribers = new Set<Subscriber>();
 
+type HistoryPatchState = {
+  originalPushState: History["pushState"];
+  originalReplaceState: History["replaceState"];
+  patchedPushState: History["pushState"];
+  patchedReplaceState: History["replaceState"];
+};
+
 let cleanup: (() => void) | null = null;
-let historyPatched = false;
-let originalPushState: History["pushState"] | null = null;
-let originalReplaceState: History["replaceState"] | null = null;
-let patchedPushState: History["pushState"] | null = null;
-let patchedReplaceState: History["replaceState"] | null = null;
+let patchState: HistoryPatchState | null = null;
 let activePatchGeneration = 0;
 let cachedHref: string | null = null;
 let cachedSnapshot: LocationSnapshot | null = null;
@@ -33,64 +36,67 @@ function emitLocationChange() {
 }
 
 function patchHistoryMethods() {
-  if (
-    historyPatched ||
-    typeof window === "undefined" ||
-    typeof history === "undefined"
-  ) {
+  if (typeof history === "undefined") {
     return;
   }
 
-  originalPushState = history.pushState;
-  originalReplaceState = history.replaceState;
-  const pushStateToCall = history.pushState;
-  const replaceStateToCall = history.replaceState;
+  const originalPushState = history.pushState;
+  const originalReplaceState = history.replaceState;
   const patchGeneration = activePatchGeneration + 1;
   activePatchGeneration = patchGeneration;
 
-  patchedPushState = function pushStatePatched(this: History, ...args) {
-    const result = pushStateToCall.apply(this, args);
-    if (historyPatched && activePatchGeneration === patchGeneration) {
+  const patchedPushState: History["pushState"] = function pushStatePatched(
+    this: History,
+    ...args
+  ) {
+    const result = originalPushState.apply(this, args);
+    if (patchState !== null && activePatchGeneration === patchGeneration) {
       emitLocationChange();
     }
     return result;
   };
 
-  patchedReplaceState = function replaceStatePatched(this: History, ...args) {
-    const result = replaceStateToCall.apply(this, args);
-    if (historyPatched && activePatchGeneration === patchGeneration) {
-      emitLocationChange();
-    }
-    return result;
-  };
+  const patchedReplaceState: History["replaceState"] =
+    function replaceStatePatched(this: History, ...args) {
+      const result = originalReplaceState.apply(this, args);
+      if (patchState !== null && activePatchGeneration === patchGeneration) {
+        emitLocationChange();
+      }
+      return result;
+    };
 
   history.pushState = patchedPushState;
   history.replaceState = patchedReplaceState;
 
-  historyPatched = true;
+  patchState = {
+    originalPushState,
+    originalReplaceState,
+    patchedPushState,
+    patchedReplaceState,
+  };
 }
 
 function unpatchHistoryMethods() {
-  if (!historyPatched || !originalPushState || !originalReplaceState) {
+  if (!patchState) {
     return;
   }
 
-  const ownsPushState = history.pushState === patchedPushState;
-  const ownsReplaceState = history.replaceState === patchedReplaceState;
+  const {
+    originalPushState,
+    originalReplaceState,
+    patchedPushState,
+    patchedReplaceState,
+  } = patchState;
 
-  if (ownsPushState) {
+  if (history.pushState === patchedPushState) {
     history.pushState = originalPushState;
   }
-  if (ownsReplaceState) {
+  if (history.replaceState === patchedReplaceState) {
     history.replaceState = originalReplaceState;
   }
 
-  historyPatched = false;
+  patchState = null;
   activePatchGeneration += 1;
-  originalPushState = null;
-  originalReplaceState = null;
-  patchedPushState = null;
-  patchedReplaceState = null;
 }
 
 function ensureListeners() {

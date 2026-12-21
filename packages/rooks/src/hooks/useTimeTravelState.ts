@@ -145,7 +145,7 @@ function useTimeTravelState<T>(
     });
   }, []);
 
-  const goForwardInternal = useCallback((step = 1) => {
+  const goForwardInternal = useCallback((step: number) => {
     setHistory((currentHistory) => {
       const { future, past, present } = currentHistory;
       if (future.length === 0) {
@@ -161,7 +161,7 @@ function useTimeTravelState<T>(
     });
   }, []);
 
-  const goBackwardInternal = useCallback((step = -1) => {
+  const goBackwardInternal = useCallback((step: number) => {
     setHistory((currentHistory) => {
       const { future, past, present } = currentHistory;
       if (past.length === 0) {

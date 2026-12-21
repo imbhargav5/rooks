@@ -67,7 +67,7 @@ function computeDelay(
 }
 
 class CountdownStore {
-  private snapshot: Snapshot | null;
+  private snapshot: Snapshot;
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -80,17 +80,11 @@ class CountdownStore {
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-
-    if (this.listeners.size === 1) {
-      this.start();
-    }
+    this.start();
 
     return () => {
       this.listeners.delete(listener);
-
-      if (this.listeners.size === 0) {
-        this.stop();
-      }
+      this.stop();
     };
   };
 
@@ -110,12 +104,8 @@ class CountdownStore {
   }
 
   private start() {
-    if (this.timer !== null) {
-      return;
-    }
-
     const T = getTemporalApi()!;
-    const now = this.snapshot?.instant ?? getCurrentInstant();
+    const now = this.snapshot.instant;
 
     if (T.Instant.compare(now, this.targetInstant) >= 0) {
       return;
@@ -149,13 +139,9 @@ class CountdownStore {
 }
 
 function deriveResult(
-  snapshot: Snapshot | null,
+  snapshot: Snapshot,
   targetInstant: Temporal.Instant
-): TemporalCountdownResult | null {
-  if (snapshot === null) {
-    return null;
-  }
-
+): TemporalCountdownResult {
   const T = getTemporalApi()!;
   const comparison = T.Instant.compare(snapshot.instant, targetInstant);
 
@@ -205,9 +191,9 @@ function useTemporalCountdown(
   );
 
   const store = useMemo(() => {
-    if (!temporalApi || !targetInstant) return null;
+    if (!targetInstant) return null;
     return new CountdownStore(targetInstant, precision);
-  }, [targetInstant, precision, temporalApi]);
+  }, [targetInstant, precision]);
 
   useEffect(() => {
     return () => {
@@ -223,7 +209,7 @@ function useTemporalCountdown(
 
   return useMemo(() => {
     if (!targetInstant) return null;
-    return deriveResult(snapshot, targetInstant);
+    return deriveResult(snapshot!, targetInstant);
   }, [snapshot, targetInstant]);
 }
 

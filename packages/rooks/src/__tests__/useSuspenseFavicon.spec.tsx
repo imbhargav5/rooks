@@ -470,4 +470,199 @@ describe("useSuspenseFavicon", () => {
       "true"
     );
   });
+
+  it("handles Error and non-Error discovery failures via ErrorBoundary", async () => {
+    expect.hasAssertions();
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+
+    class ErrorBoundary extends React.Component<
+      { children: React.ReactNode },
+      { errorMessage: string | null }
+    > {
+      constructor(props: { children: React.ReactNode }) {
+        super(props);
+        this.state = { errorMessage: null };
+      }
+      static getDerivedStateFromError(error: Error) {
+        return { errorMessage: error.message };
+      }
+      render() {
+        if (this.state.errorMessage) {
+          return <div data-testid="favicon-err">{this.state.errorMessage}</div>;
+        }
+        return this.props.children;
+      }
+    }
+
+    // 1. document.head is null -> throws Error
+    const headSpy = vi.spyOn(document, "head", "get").mockReturnValue(null as unknown as HTMLHeadElement);
+    const first = render(
+      <ErrorBoundary>
+        <SuspenseWrapper>
+          <FaviconConsumer />
+        </SuspenseWrapper>
+      </ErrorBoundary>
+    );
+    await flushUntil(() => {
+      expect(screen.getByTestId("favicon-err")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("favicon-err").textContent).toContain(
+      "document.head"
+    );
+    first.unmount();
+    clearCache();
+    headSpy.mockRestore();
+
+    // 2. querySelectorAll throws non-Error string -> normalized via toError
+    const qsaSpy = vi
+      .spyOn(document.head, "querySelectorAll")
+      .mockImplementation(() => {
+        throw "raw-favicon-error";
+      });
+    const second = render(
+      <ErrorBoundary>
+        <SuspenseWrapper>
+          <FaviconConsumer />
+        </SuspenseWrapper>
+      </ErrorBoundary>
+    );
+    await flushUntil(() => {
+      expect(screen.getByTestId("favicon-err")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("favicon-err").textContent).toBe(
+      "raw-favicon-error"
+    );
+    second.unmount();
+    qsaSpy.mockRestore();
+    clearCache();
+    consoleErrorSpy.mockRestore();
+  });
+
+  it("ignores empty rel, empty href, and malformed URLs during discovery and reuses managed link on consecutive updates", async () => {
+    expect.hasAssertions();
+    setHeadWithFaviconLinks(`
+      <link rel="" href="/ignored-no-rel.ico" />
+      <link rel="icon" href="/valid.ico" />
+      <link rel="icon" href="http://[::1" />
+      <link rel="icon" href="" />
+    `);
+
+    let capturedControls:
+      | {
+          updateFaviconURL: (
+            config:
+              | { kind: "same-origin"; relativeHref: string }
+              | { kind: "external"; url: string }
+          ) => void;
+        }
+      | undefined;
+
+    const { unmount } = render(
+      <SuspenseWrapper>
+        <FaviconConsumer
+          onControls={(c) => {
+            capturedControls = c;
+          }}
+        />
+      </SuspenseWrapper>
+    );
+
+    await flushUntil(() => {
+      expect(screen.getByTestId("favicon-value")).toBeInTheDocument();
+    });
+    expect(JSON.parse(screen.getByTestId("favicon-value").textContent || "null")).toMatchObject({
+      kind: "same-origin",
+      relativeHref: "/valid.ico",
+    });
+
+    // Two consecutive updates reuse managed mode and managed link
+    await act(async () => {
+      capturedControls!.updateFaviconURL({
+        kind: "same-origin",
+        relativeHref: "/first-update.ico",
+      });
+      capturedControls!.updateFaviconURL({
+        kind: "same-origin",
+        relativeHref: "/second-update.ico",
+      });
+    });
+
+    // Validation errors: empty relativeHref, empty external url, and cross-origin baseURI
+    expect(() =>
+      capturedControls!.updateFaviconURL({
+        kind: "same-origin",
+        relativeHref: "   ",
+      })
+    ).toThrow("non-empty same-origin relativeHref");
+
+    expect(() =>
+      capturedControls!.updateFaviconURL({
+        kind: "external",
+        url: "   ",
+      })
+    ).toThrow("non-empty external url");
+
+    const base = document.createElement("base");
+    base.setAttribute("href", "https://different-origin.example.com/");
+    document.head.appendChild(base);
+    try {
+      expect(() =>
+        capturedControls!.updateFaviconURL({
+          kind: "same-origin",
+          relativeHref: "/icon.ico",
+        })
+      ).toThrow("resolve to the current origin");
+    } finally {
+      base.remove();
+    }
+
+    // Remove placeholder comments so restoreOriginalLinks falls back to head.appendChild
+    for (const node of Array.from(document.head.childNodes)) {
+      if (node.nodeType === Node.COMMENT_NODE) {
+        node.remove();
+      }
+    }
+
+    unmount();
+    expect(getFaviconLinks().some((l) => l.getAttribute("href") === "/valid.ico")).toBe(
+      true
+    );
+  });
+
+  it("handles restoreOriginalLinks when both placeholder parent and document.head are absent", async () => {
+    expect.hasAssertions();
+    setHeadWithFaviconLinks('<link rel="icon" href="/orig.ico" />');
+
+    const { unmount } = render(
+      <SuspenseWrapper>
+        <FaviconConsumer options={{ unmountStrategy: "restore-originals" }} />
+      </SuspenseWrapper>
+    );
+
+    await flushUntil(() => {
+      expect(screen.getByTestId("favicon-value")).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("favicon-same-origin"));
+    });
+
+    for (const node of Array.from(document.head.childNodes)) {
+      if (node.nodeType === Node.COMMENT_NODE) {
+        node.remove();
+      }
+    }
+
+    const headSpy = vi
+      .spyOn(document, "head", "get")
+      .mockReturnValue(null as unknown as HTMLHeadElement);
+    try {
+      unmount();
+    } finally {
+      headSpy.mockRestore();
+    }
+    expect(true).toBe(true);
+  });
 });

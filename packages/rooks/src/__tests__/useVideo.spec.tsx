@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 /**
  */
-import { renderHook, act } from "@testing-library/react";
+import { renderHook, render, act } from "@testing-library/react";
 import { useVideo } from "@/hooks/useVideo";
 
 describe("useVideo", () => {
@@ -337,5 +337,49 @@ describe("useVideo", () => {
 
     // Test initial state
     expect(result.current[1].isPaused).toBe(true);
+  });
+
+  it("should update state when DOM video events fire on an attached video element", () => {
+    let latestState: ReturnType<typeof useVideo>[1] | null = null;
+
+    function TestVideo() {
+      const [videoRef, state] = useVideo();
+      latestState = state;
+      return <video data-testid="video" ref={videoRef} />;
+    }
+
+    const { getByTestId, unmount } = render(<TestVideo />);
+    const videoEl = getByTestId("video") as HTMLVideoElement;
+
+    Object.defineProperty(videoEl, "currentTime", {
+      value: 42,
+      writable: true,
+      configurable: true,
+    });
+    Object.defineProperty(videoEl, "duration", {
+      value: 180,
+      writable: true,
+      configurable: true,
+    });
+
+    act(() => {
+      videoEl.dispatchEvent(new Event("timeupdate"));
+      videoEl.dispatchEvent(new Event("durationchange"));
+      videoEl.dispatchEvent(new Event("play"));
+    });
+
+    expect(latestState).toMatchObject({
+      currentTime: 42,
+      duration: 180,
+      isPaused: false,
+    });
+
+    act(() => {
+      videoEl.dispatchEvent(new Event("pause"));
+    });
+
+    expect(latestState?.isPaused).toBe(true);
+
+    unmount();
   });
 });

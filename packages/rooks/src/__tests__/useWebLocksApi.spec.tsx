@@ -512,4 +512,118 @@ describe("useWebLocksApi", () => {
       expect(result.current.acquire).not.toBe(firstAcquire);
     });
   });
+
+  describe("Edge cases and error normalization", () => {
+    it("throws when resourceName is not a string", () => {
+      expect.hasAssertions();
+      expect(() =>
+        renderHook(() => useWebLocksApi(123 as unknown as string))
+      ).toThrow("Resource name must be a string");
+    });
+
+    it("rejects query when Web Locks API is not supported", async () => {
+      expect.hasAssertions();
+      const origLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
+      Object.defineProperty(navigator, "locks", {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+
+      try {
+        const { result } = renderHook(() => useWebLocksApi("unsupported-res"));
+        await act(async () => {
+          await expect(result.current.query()).rejects.toThrow(
+            "Web Locks API is not supported"
+          );
+        });
+        expect(result.current.error?.message).toBe(
+          "Web Locks API is not supported"
+        );
+      } finally {
+        if (origLocks) {
+          Object.defineProperty(navigator, "locks", origLocks);
+        }
+      }
+    });
+
+    it("handles query snapshots with undefined held and pending arrays", async () => {
+      expect.hasAssertions();
+      mockNavigatorLocks.query.mockResolvedValue({});
+
+      const { result } = renderHook(() => useWebLocksApi("empty-snapshot"));
+
+      await act(async () => {
+        await result.current.query();
+      });
+
+      expect(result.current.isLocked).toBe(false);
+      expect(result.current.waitingCount).toBe(0);
+    });
+
+    it("normalizes non-Error rejections in query, callback, and request", async () => {
+      expect.hasAssertions();
+      const { result } = renderHook(() => useWebLocksApi("norm-res"));
+
+      mockNavigatorLocks.query.mockRejectedValueOnce("raw-query-error");
+      await act(async () => {
+        await expect(result.current.query()).rejects.toThrow("Query failed");
+      });
+
+      mockNavigatorLocks.request.mockImplementationOnce(
+        async (_name: string, _opts: any, cb: () => Promise<unknown>) => cb()
+      );
+      await act(async () => {
+        await expect(
+          result.current.acquire(() => {
+            throw "raw-callback-error";
+          })
+        ).rejects.toThrow("Callback failed");
+      });
+
+      mockNavigatorLocks.request.mockRejectedValueOnce("raw-request-error");
+      await act(async () => {
+        await expect(result.current.acquire(() => "ok")).rejects.toThrow(
+          "Lock acquisition failed"
+        );
+      });
+    });
+
+    it("safely no-ops release when no lock is active", () => {
+      expect.hasAssertions();
+      const { result } = renderHook(() => useWebLocksApi("idle-release"));
+      expect(() => {
+        act(() => {
+          result.current.release();
+        });
+      }).not.toThrow();
+    });
+
+    it("handles rejected query during periodicCheck without unhandled rejection", async () => {
+      expect.hasAssertions();
+      vi.useFakeTimers();
+      try {
+        mockNavigatorLocks.query
+          .mockResolvedValueOnce({ held: [], pending: [] })
+          .mockRejectedValueOnce(new Error("periodic fail"));
+
+        const { unmount } = renderHook(() =>
+          useWebLocksApi("periodic-err", {
+            periodicCheck: true,
+            checkInterval: 50,
+          })
+        );
+
+        await act(async () => {
+          vi.advanceTimersByTime(60);
+          await Promise.resolve();
+        });
+
+        expect(mockNavigatorLocks.query).toHaveBeenCalledTimes(2);
+        unmount();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });

@@ -67,4 +67,26 @@ describe("useMouseMoveDelta", () => {
     expect(result.current.velocityX).toBeGreaterThan(0);
     expect(result.current.velocityY).toBeGreaterThan(0);
   });
+
+  it("should return zero velocity when two mousemove events share the same timestamp", () => {
+    expect.hasAssertions();
+    const { result } = renderHook(() => useMouseMoveDelta());
+
+    const firstEvent = new MouseEvent("mousemove", { clientX: 10, clientY: 20 });
+    Object.defineProperty(firstEvent, "timeStamp", { value: 500 });
+    const secondEvent = new MouseEvent("mousemove", { clientX: 40, clientY: 60 });
+    Object.defineProperty(secondEvent, "timeStamp", { value: 500 });
+
+    act(() => {
+      document.dispatchEvent(firstEvent);
+      document.dispatchEvent(secondEvent);
+    });
+
+    expect(result.current).toEqual({
+      deltaX: 30,
+      deltaY: 40,
+      velocityX: 0,
+      velocityY: 0,
+    });
+  });
 });

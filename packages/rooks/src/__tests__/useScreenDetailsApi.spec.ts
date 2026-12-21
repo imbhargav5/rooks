@@ -589,4 +589,107 @@ describe("useScreenDetailsApi", () => {
 
     expect(result.current.hasPermission).toBe(false);
   });
+
+  it("sets error when requestPermission is called without API support and no-ops refresh without permission", async () => {
+    expect.hasAssertions();
+    delete screenDetailsWindow.getScreenDetails;
+
+    const { result } = renderHook(() => useScreenDetailsApi());
+
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(mockGetScreenDetails).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.requestPermission();
+    });
+    expect(result.current.error).toBe("Screen Details API is not supported");
+  });
+
+  it("handles undefined getScreenDetails response and non-Error rejections", async () => {
+    expect.hasAssertions();
+    mockGetScreenDetails.mockResolvedValueOnce(undefined);
+
+    const { result } = renderHook(() => useScreenDetailsApi());
+
+    await act(async () => {
+      await result.current.requestPermission();
+    });
+    expect(result.current.error).toBe("Screen Details API is not supported");
+
+    mockGetScreenDetails.mockRejectedValueOnce("raw-screen-error");
+    await act(async () => {
+      await result.current.requestPermission();
+    });
+    expect(result.current.error).toBe("raw-screen-error");
+
+    mockPermissionsQuery.mockRejectedValueOnce("raw-perm-error");
+    await act(async () => {
+      await result.current.requestPermission();
+    });
+    expect(result.current.error).toBe("raw-perm-error");
+  });
+
+  it("respects autoRefresh=false on screen and permission events, and refreshes on granted permission when autoRefresh=true", async () => {
+    expect.hasAssertions();
+    let screensChangeHandler: ((event: Event) => void) | undefined;
+    let currentScreenChangeHandler: ((event: Event) => void) | undefined;
+    let permChangeHandler: ((event: Event) => void) | undefined;
+
+    const localScreenDetails = {
+      ...mockScreenDetails,
+      addEventListener: vi.fn((event: string, handler: (e: Event) => void) => {
+        if (event === "screenschange") screensChangeHandler = handler;
+        if (event === "currentscreenchange") currentScreenChangeHandler = handler;
+      }),
+      removeEventListener: vi.fn(),
+    };
+    const localPermStatus = {
+      state: "granted" as PermissionState,
+      onchange: null,
+      addEventListener: vi.fn((event: string, handler: (e: Event) => void) => {
+        if (event === "change") permChangeHandler = handler;
+      }),
+      removeEventListener: vi.fn(),
+    };
+
+    mockGetScreenDetails.mockResolvedValue(localScreenDetails);
+    mockPermissionsQuery.mockResolvedValue(localPermStatus);
+
+    // 1. autoRefresh: false
+    const hook1 = renderHook(() => useScreenDetailsApi({ autoRefresh: false }));
+    await act(async () => {
+      await hook1.result.current.requestPermission();
+    });
+    const callsAfterGrant = mockGetScreenDetails.mock.calls.length;
+
+    act(() => {
+      screensChangeHandler?.(new Event("screenschange"));
+      currentScreenChangeHandler?.(new Event("currentscreenchange"));
+      localPermStatus.state = "prompt";
+      permChangeHandler?.(new Event("change"));
+      localPermStatus.state = "granted";
+      permChangeHandler?.(new Event("change"));
+    });
+    expect(mockGetScreenDetails).toHaveBeenCalledTimes(callsAfterGrant);
+    hook1.unmount();
+
+    // 2. autoRefresh: true with permission transitioning to granted
+    const hook2 = renderHook(() => useScreenDetailsApi({ autoRefresh: true }));
+    await act(async () => {
+      await hook2.result.current.requestPermission();
+    });
+    const callsBeforeGrantedChange = mockGetScreenDetails.mock.calls.length;
+
+    await act(async () => {
+      localPermStatus.state = "granted";
+      permChangeHandler?.(new Event("change"));
+      await Promise.resolve();
+    });
+    expect(mockGetScreenDetails.mock.calls.length).toBeGreaterThan(
+      callsBeforeGrantedChange
+    );
+    hook2.unmount();
+  });
 });

@@ -32,7 +32,34 @@ console.log("✅ All expected .d.ts files exist");
 const testFile = "temp-type-test.ts";
 const testContent = `
 // Test main exports
-import { useCounter } from './dist/esm/index.js';
+import {
+  useBoundingclientrect,
+  useBroadcastChannel,
+  useCounter,
+  useDebounce,
+  useDebounceFn,
+  useFetch,
+  useFormState,
+  useFreshCallback,
+  useFreshTick,
+  useFullscreen,
+  useKey,
+  useKeyBindings,
+  useKeys,
+  useMapState,
+  useMutationObserver,
+  useOnClickRef,
+  useOnWindowResize,
+  useOnWindowScroll,
+  useOutsideClick,
+  usePictureInPictureApi,
+  useTextSelection,
+  useThrottle,
+  useToggle,
+  useWebLocksApi,
+  useWebWorker,
+  useWhyDidYouUpdate,
+} from './dist/esm/index.js';
 
 // Test experimental exports  
 import {
@@ -90,6 +117,7 @@ void websocketOptions;
 void virtualItem;
 
 declare const htmlDivRef: { current: HTMLDivElement | null };
+declare const htmlVideoRef: { current: HTMLVideoElement | null };
 
 useEventListener("click", (event) => {
   event.clientX;
@@ -129,6 +157,156 @@ useRequest(async (id: string) => id);
 // @ts-expect-error Non-JSON values require an explicit cookie codec.
 useBrowserCookieState("date", new Date());
 
+// React 18/19 nullable RefObject compatibility across DOM hooks
+useBoundingclientrect(htmlDivRef);
+useMutationObserver(htmlDivRef, () => {});
+useOutsideClick(htmlDivRef, () => {});
+useFullscreen({ target: htmlDivRef });
+useKey("Enter", () => {}, { target: htmlDivRef });
+useKeyBindings({ Enter: () => {} }, { target: htmlDivRef });
+useKeys(["Control", "s"], () => {}, { target: htmlDivRef });
+usePictureInPictureApi(htmlVideoRef);
+useTextSelection(htmlDivRef);
+const onClickRef = useOnClickRef(() => {});
+onClickRef(null);
+onClickRef(document.createElement("div"));
+
+// Form state with interface (no index signature) and per-key setFieldValue typing
+interface LoginForm {
+  email: string;
+  remember: boolean;
+}
+const loginForm = useFormState<LoginForm>({
+  initialValues: { email: "", remember: false },
+  validate: (name, value) => (name === "email" && !String(value).includes("@") ? "Invalid" : undefined),
+});
+loginForm.setFieldValue("email", "user@example.com");
+loginForm.setFieldValue("remember", true);
+// @ts-expect-error setFieldValue enforces value type matching field key.
+loginForm.setFieldValue("remember", "not-a-boolean");
+
+// useMapState with interface and correlated key/value typing
+interface MapModel {
+  count: number;
+  label: string;
+}
+const [, mapControls] = useMapState<MapModel>({ count: 0, label: "a" });
+mapControls.set("count", 1);
+mapControls.set("label", "b");
+// @ts-expect-error useMapState set enforces value type matching key.
+mapControls.set("count", "wrong");
+
+// useFetch generic onSuccess inference
+interface UserPayload {
+  id: number;
+  name: string;
+}
+useFetch<UserPayload>("/api/user", {
+  onSuccess: (user) => {
+    const id: number = user.id;
+    void id;
+  },
+});
+
+// useWebLocksApi query returns typed LockManagerSnapshot
+const locks = useWebLocksApi("res");
+const lockSnapshotPromise: Promise<LockManagerSnapshot> = locks.query();
+void lockSnapshotPromise;
+
+// useBroadcastChannel & useWebWorker typed and default unknown usage
+const channel = useBroadcastChannel<{ text: string }>("chat", {
+  onMessage: (msg) => {
+    const text: string = msg.text;
+    void text;
+  },
+});
+channel.postMessage({ text: "hi" });
+const defaultChannel = useBroadcastChannel("default");
+defaultChannel.postMessage("anything");
+
+const worker = useWebWorker<number, { n: number }>("/worker.js");
+worker.postMessage({ n: 42 });
+const defaultWorker = useWebWorker("/worker.js");
+defaultWorker.postMessage({ anyPayload: true });
+
+// useDebounceFn & useDebounce strict callback compatibility
+const [debouncedTyped] = useDebounceFn((name: string, count: number) => {
+  void name;
+  void count;
+}, 100);
+debouncedTyped("hello", 3);
+// @ts-expect-error useDebounceFn preserves parameter types.
+debouncedTyped(123, "bad");
+
+const debouncedLodash = useDebounce((x: number) => x * 2, 100);
+debouncedLodash(5);
+debouncedLodash.cancel();
+
+// useThrottle, useFreshCallback, useFreshTick tuple + legacy compatibility
+const [throttledTuple] = useThrottle((a: string, b: number) => {
+  void a;
+  void b;
+}, 100);
+throttledTuple("ok", 1);
+// @ts-expect-error useThrottle preserves exact tuple arity and types.
+throttledTuple("missing-second-arg");
+const [throttledLegacy] = useThrottle<string>((...items) => {
+  void items;
+}, 100);
+throttledLegacy("a", "b");
+
+const freshTuple = useFreshCallback((a: string, b: number) => a.length + b);
+const freshResult: number = freshTuple("hi", 2);
+void freshResult;
+// @ts-expect-error useFreshCallback preserves exact tuple arity.
+freshTuple("only-one");
+const freshLegacy = useFreshCallback<string, number>((...items) => items.length);
+freshLegacy("a", "b");
+
+const tickTuple = useFreshTick((a: string, b: boolean) => {
+  void a;
+  void b;
+});
+tickTuple("ok", true);
+// @ts-expect-error useFreshTick preserves exact tuple arity.
+tickTuple("only-one");
+const tickLegacy = useFreshTick<number>((...nums) => {
+  void nums;
+});
+tickLegacy(1, 2, 3);
+
+// useToggle unary reducer and action reducer overloads
+const [boolVal, toggleBool] = useToggle();
+void boolVal;
+toggleBool();
+const [modeVal, toggleMode] = useToggle("on", (v) => (v === "on" ? "off" : "on"));
+void modeVal;
+toggleMode();
+const [countVal, dispatchCount] = useToggle(0, (s, action: "inc" | "dec") =>
+  action === "inc" ? s + 1 : s - 1
+);
+void countVal;
+dispatchCount("inc");
+
+// useWhyDidYouUpdate accepts interface props
+interface ComponentProps {
+  title: string;
+  count: number;
+}
+declare const componentProps: ComponentProps;
+useWhyDidYouUpdate("TestComponent", componentProps);
+
+// useOnWindowResize & useOnWindowScroll specific event types + EventListener compatibility
+useOnWindowResize((event) => {
+  const detail: number = event.detail;
+  void detail;
+});
+const genericListener: EventListener = (event) => {
+  void event;
+};
+useOnWindowResize(genericListener);
+useOnWindowScroll(genericListener);
+
 console.log('Types resolved successfully');
 `;
 
@@ -139,7 +317,7 @@ try {
   // Run TypeScript compiler on test file
   console.log("🔍 Testing type resolution...");
   execSync(
-    `npx tsc --noEmit --skipLibCheck --moduleResolution node --esModuleInterop ${testFile}`,
+    `npx tsc --noEmit --strict --skipLibCheck --moduleResolution node --esModuleInterop ${testFile}`,
     {
       stdio: "pipe",
     }

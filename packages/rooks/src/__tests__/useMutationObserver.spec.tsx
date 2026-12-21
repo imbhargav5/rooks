@@ -159,4 +159,19 @@ describe("useMutationObserver", () => {
       expect(calls).toBe(1);
     });
   });
+
+  it("should safely do nothing when ref.current is null and support custom options", () => {
+    expect.hasAssertions();
+    const listener = vi.fn();
+
+    const NullRefComp = () => {
+      const ref = useRef<HTMLDivElement>(null);
+      useMutationObserver(ref, listener, { attributes: true });
+      return <div data-testid="unattached" />;
+    };
+
+    const { unmount } = render(<NullRefComp />);
+    expect(listener).not.toHaveBeenCalled();
+    expect(() => unmount()).not.toThrow();
+  });
 });

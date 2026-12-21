@@ -9,7 +9,7 @@ import { useEffect } from "react";
  * @param isLocked Whether or not to lock the body scroll
  * @see https://rooks.vercel.app/docs/hooks/useLockBodyScroll
  */
-function useLockBodyScroll(isLocked: boolean) {
+function useLockBodyScroll(isLocked: boolean): void {
   useEffect(() => {
     if (isLocked) {
       // Get the original body overflow value

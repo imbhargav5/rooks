@@ -98,4 +98,62 @@ describe("useFocusWithin", () => {
       { type: "focuschange", isFocused: false },
     ]);
   });
+
+  it("does not blur when focus moves to another descendant inside the container", () => {
+    expect.hasAssertions();
+    function MultiChildApp() {
+      const { focusWithinProps } = useFocusWithin({
+        onFocusWithin: (e) => events.push({ type: e.type, target: e.target }),
+        onBlurWithin: (e) => events.push({ type: e.type, target: e.target }),
+        onFocusWithinChange: (isFocused) =>
+          events.push({ type: "focuschange", isFocused }),
+      });
+      return (
+        <div {...focusWithinProps} data-testid="container">
+          <input data-testid="child-1" />
+          <input data-testid="child-2" />
+        </div>
+      );
+    }
+
+    const tree = render(<MultiChildApp />);
+    const child1 = tree.getByTestId("child-1");
+    const child2 = tree.getByTestId("child-2");
+
+    // Blur while not focused yet should be a no-op
+    act(() => {
+      fireEvent.blur(child1);
+    });
+    expect(events).toEqual([]);
+
+    // Focus child 1, then move focus to child 2 inside same container
+    act(() => {
+      fireEvent.focus(child1);
+    });
+    act(() => {
+      fireEvent.blur(child1, { relatedTarget: child2 });
+    });
+
+    expect(events).toEqual([
+      { type: "focus", target: child1 },
+      { type: "focuschange", isFocused: true },
+    ]);
+  });
+
+  it("handles focus and blur safely when no callbacks are provided", () => {
+    expect.hasAssertions();
+    function EmptyApp() {
+      const { focusWithinProps } = useFocusWithin({});
+      return <div {...focusWithinProps} data-testid="empty" />;
+    }
+
+    const tree = render(<EmptyApp />);
+    const el = tree.getByTestId("empty");
+    expect(() => {
+      act(() => {
+        fireEvent.focus(el);
+        fireEvent.blur(el);
+      });
+    }).not.toThrow();
+  });
 });
