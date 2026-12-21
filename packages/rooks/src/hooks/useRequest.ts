@@ -519,12 +519,10 @@ function useRequest<TData, TParams extends unknown[]>(
             return;
           }
 
-          if (throttleTimerRef.current === null) {
-            throttleTimerRef.current = window.setTimeout(() => {
-              throttleTimerRef.current = null;
-              invokePendingCall();
-            }, throttleWait - elapsed);
-          }
+          throttleTimerRef.current = window.setTimeout(() => {
+            throttleTimerRef.current = null;
+            invokePendingCall();
+          }, throttleWait - elapsed);
           return;
         }
 

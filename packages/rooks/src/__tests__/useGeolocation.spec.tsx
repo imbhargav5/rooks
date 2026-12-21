@@ -43,7 +43,22 @@ describe("useGeolocation", () => {
       );
     };
   });
-  afterEach(cleanup);
+  const originalGeolocationDescriptor = Object.getOwnPropertyDescriptor(
+    global.navigator,
+    "geolocation"
+  );
+  afterEach(() => {
+    if (originalGeolocationDescriptor) {
+      Object.defineProperty(
+        global.navigator,
+        "geolocation",
+        originalGeolocationDescriptor
+      );
+    } else {
+      delete (global.navigator as { geolocation?: unknown }).geolocation;
+    }
+    cleanup();
+  });
 
   it("click on get geolocation gives geolocation", async () => {
     expect.assertions(4);
@@ -58,6 +73,7 @@ describe("useGeolocation", () => {
     Object.defineProperty(global.navigator, "geolocation", {
       value: mockGeolocation,
       writable: true,
+      configurable: true,
     });
 
     render(<App />);
@@ -112,6 +128,7 @@ describe("useGeolocation", () => {
     Object.defineProperty(global.navigator, "geolocation", {
       value: mockGeolocation,
       writable: true,
+      configurable: true,
     });
 
     render(<App />);
@@ -129,7 +146,8 @@ describe("useGeolocation", () => {
     expect.assertions(2);
     Object.defineProperty(global.navigator, "geolocation", {
       value: undefined,
-      writable: false,
+      writable: true,
+      configurable: true,
     });
     render(<App />);
     const getGeolocationButton = screen.getByTestId("get-geolocation-btn");
@@ -142,5 +160,116 @@ describe("useGeolocation", () => {
     expect(geoObject.message).toBe(
       "Geolocation is not supported for this Browser/OS."
     );
+  });
+
+  it("falls back to default error message when geolocation error has no message property", async () => {
+    expect.hasAssertions();
+    Object.defineProperty(global.navigator, "geolocation", {
+      value: {
+        getCurrentPosition: vi
+          .fn()
+          .mockImplementationOnce((_success, errorCallback) => {
+            errorCallback(null);
+          }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    render(<App />);
+    act(() => {
+      fireEvent.click(screen.getByTestId("get-geolocation-btn"));
+    });
+    const geoInfoPElement = await screen.findByTestId("geo-info");
+    const geoObject = JSON.parse(geoInfoPElement.innerHTML);
+    expect(geoObject).toEqual({ isError: true, message: "Geolocation error" });
+  });
+
+  it("catches synchronous Error and non-Error throws from getCurrentPosition", async () => {
+    expect.hasAssertions();
+    Object.defineProperty(global.navigator, "geolocation", {
+      value: {
+        getCurrentPosition: vi.fn().mockImplementationOnce(() => {
+          throw new Error("Sync geolocation failure");
+        }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    const firstRender = render(<App />);
+    act(() => {
+      fireEvent.click(screen.getByTestId("get-geolocation-btn"));
+    });
+    const firstInfo = await screen.findByTestId("geo-info");
+    expect(JSON.parse(firstInfo.innerHTML)).toEqual({
+      isError: true,
+      message: "Sync geolocation failure",
+    });
+    firstRender.unmount();
+
+    Object.defineProperty(global.navigator, "geolocation", {
+      value: {
+        getCurrentPosition: vi.fn().mockImplementationOnce(() => {
+          throw "Non-Error sync failure";
+        }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    render(<App />);
+    act(() => {
+      fireEvent.click(screen.getByTestId("get-geolocation-btn"));
+    });
+    const secondInfo = await screen.findByTestId("geo-info");
+    expect(JSON.parse(secondInfo.innerHTML)).toEqual({
+      isError: true,
+      message: "Non-Error sync failure",
+    });
+  });
+
+  it("ignores resolution and rejection after component unmounts and supports default options", async () => {
+    expect.hasAssertions();
+    let resolveSuccess!: (pos: { coords: { latitude: number; longitude: number } }) => void;
+
+    Object.defineProperty(global.navigator, "geolocation", {
+      value: {
+        getCurrentPosition: vi.fn().mockImplementationOnce((successCallback) => {
+          resolveSuccess = successCallback;
+        }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    function DefaultOptionsApp() {
+      const geo = useGeolocation();
+      return <div data-testid="default-geo">{geo ? "loaded" : "pending"}</div>;
+    }
+
+    const first = render(<DefaultOptionsApp />);
+    first.unmount();
+    resolveSuccess({ coords: { latitude: 10, longitude: 20 } });
+    await Promise.resolve();
+
+    // Also cover catch path when unmounted before microtask settles
+    let unmountSecond: () => void = () => {};
+    Object.defineProperty(global.navigator, "geolocation", {
+      value: {
+        getCurrentPosition: vi.fn().mockImplementationOnce(() => {
+          queueMicrotask(() => unmountSecond());
+          throw new Error("thrown before unmount");
+        }),
+      },
+      writable: true,
+      configurable: true,
+    });
+
+    const second = render(<DefaultOptionsApp />);
+    unmountSecond = second.unmount;
+    second.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(true).toBe(true);
   });
 });

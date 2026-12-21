@@ -6,7 +6,7 @@ import { warning } from "./warning";
  * @param message The message to be shown in the console
  * @see https://rooks.vercel.app/docs/hooks/useWarningOnMountInDevelopment
  */
-function useWarningOnMountInDevelopment(message: string) {
+function useWarningOnMountInDevelopment(message: string): void {
   useDidMount(() => {
     warning(false, message);
   });

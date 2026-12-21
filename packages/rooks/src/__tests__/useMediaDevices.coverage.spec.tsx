@@ -216,4 +216,100 @@ describe("useMediaDevices coverage", () => {
     });
     expect(result.current.devices).toEqual([cam]);
   });
+
+  it("ignores unsupported refresh and requestAccess calls after unmount", async () => {
+    setMediaDevices(undefined);
+    const { result, unmount } = renderHook(() => useMediaDevices());
+    const { refresh, requestAccess } = result.current;
+    unmount();
+
+    await act(async () => {
+      await refresh();
+      await requestAccess();
+    });
+    expect(result.current.isSupported).toBe(false);
+  });
+
+  it("ignores enumerateDevices rejection after unmount or when superseded", async () => {
+    let rejectFirst!: (err: unknown) => void;
+    setMediaDevices({
+      enumerateDevices: vi.fn(
+        () =>
+          new Promise((_r, rej) => {
+            rejectFirst = rej;
+          })
+      ),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+    const { unmount } = renderHook(() => useMediaDevices({ watch: false }));
+    unmount();
+
+    await act(async () => {
+      rejectFirst(new Error("late error"));
+    });
+  });
+
+  it("ignores requestAccess resolution and rejection after unmount", async () => {
+    let resolveEnumerate!: (d: unknown[]) => void;
+    const stop = vi.fn();
+    setMediaDevices({
+      enumerateDevices: vi
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockImplementationOnce(
+          () =>
+            new Promise((r) => {
+              resolveEnumerate = r;
+            })
+        ),
+      getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop }] }),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+
+    const first = renderHook(() => useMediaDevices({ watch: false }));
+    await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+
+    let accessPromise!: Promise<void>;
+    act(() => {
+      accessPromise = first.result.current.requestAccess();
+    });
+    await waitFor(() => expect(resolveEnumerate).toBeDefined());
+    first.unmount();
+
+    await act(async () => {
+      resolveEnumerate([mic]);
+      await accessPromise;
+    });
+    expect(stop).toHaveBeenCalledTimes(1);
+
+    // Also cover requestAccess rejection after unmount
+    let rejectGetUserMedia!: (err: unknown) => void;
+    setMediaDevices({
+      enumerateDevices: vi.fn().mockResolvedValue([]),
+      getUserMedia: vi.fn(
+        () =>
+          new Promise((_r, rej) => {
+            rejectGetUserMedia = rej;
+          })
+      ),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+
+    const second = renderHook(() => useMediaDevices({ watch: false }));
+    await waitFor(() => expect(second.result.current.isLoading).toBe(false));
+
+    let failedPromise!: Promise<void>;
+    act(() => {
+      failedPromise = second.result.current.requestAccess();
+    });
+    second.unmount();
+
+    await act(async () => {
+      rejectGetUserMedia(new Error("late rejection"));
+      await failedPromise;
+    });
+  });
 });

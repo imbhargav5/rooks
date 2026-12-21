@@ -442,4 +442,123 @@ describe("useBroadcastChannel", () => {
       expect(onMessageSpy).toHaveBeenCalledWith(testMessage);
     });
   });
+
+  describe("Coverage Edge Cases", () => {
+    it("warns when postMessage is called after channel is closed", () => {
+      expect.hasAssertions();
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { result } = renderHook(() => useBroadcastChannel("closed-channel"));
+
+      act(() => {
+        result.current.close();
+        result.current.postMessage("hello");
+      });
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        "useBroadcastChannel: Channel is not initialized"
+      );
+      warnSpy.mockRestore();
+    });
+
+    it("handles incoming message and messageerror when callbacks are not provided", async () => {
+      expect.hasAssertions();
+      const { result } = renderHook(() => useBroadcastChannel("no-cb-channel"));
+
+      act(() => {
+        result.current.postMessage("silent");
+      });
+
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+
+      // Trigger messageerror on a channel without onError
+      let capturedChannel: MockBroadcastChannel | null = null;
+      class CapturingChannel extends MockBroadcastChannel {
+        constructor(name: string) {
+          super(name);
+          capturedChannel = this;
+        }
+      }
+      (global as any).BroadcastChannel = CapturingChannel;
+
+      renderHook(() => useBroadcastChannel("error-no-cb-channel"));
+      capturedChannel?.simulateError();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+      expect(capturedChannel).not.toBeNull();
+    });
+
+    it("handles constructor throwing Event, Error, and non-Event/Error values", () => {
+      expect.hasAssertions();
+      const onErrorSpy = vi.fn();
+
+      // 1. Throws Event
+      class EventThrowingChannel {
+        constructor() {
+          throw new Event("channel-error");
+        }
+      }
+      (global as any).BroadcastChannel = EventThrowingChannel;
+      renderHook(() =>
+        useBroadcastChannel("err-event", { onError: onErrorSpy })
+      );
+      expect(onErrorSpy).toHaveBeenCalledWith(expect.any(Event));
+
+      // 2. Throws non-Event/non-Error value (string)
+      onErrorSpy.mockClear();
+      class StringThrowingChannel {
+        constructor() {
+          throw "raw string error";
+        }
+      }
+      (global as any).BroadcastChannel = StringThrowingChannel;
+      renderHook(() =>
+        useBroadcastChannel("err-string", { onError: onErrorSpy })
+      );
+      expect(onErrorSpy).not.toHaveBeenCalled();
+
+      // 3. Throws Error without onError provided
+      class ErrorThrowingChannel {
+        constructor() {
+          throw new Error("no handler");
+        }
+      }
+      (global as any).BroadcastChannel = ErrorThrowingChannel;
+      expect(() => {
+        renderHook(() => useBroadcastChannel("err-no-handler"));
+      }).not.toThrow();
+    });
+
+    it("handles postMessage throwing non-Event/Error and without onError", () => {
+      expect.hasAssertions();
+      const consoleErrorSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      const onErrorSpy = vi.fn();
+
+      class StringPostThrowingChannel extends MockBroadcastChannel {
+        postMessage(): void {
+          throw "non-error-throw";
+        }
+      }
+      (global as any).BroadcastChannel = StringPostThrowingChannel;
+
+      const { result } = renderHook(() =>
+        useBroadcastChannel("post-err-string", { onError: onErrorSpy })
+      );
+
+      act(() => {
+        result.current.postMessage("test");
+      });
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        "useBroadcastChannel: Failed to post message",
+        "non-error-throw"
+      );
+      expect(onErrorSpy).not.toHaveBeenCalled();
+      consoleErrorSpy.mockRestore();
+    });
+  });
 });

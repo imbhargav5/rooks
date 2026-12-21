@@ -50,8 +50,7 @@ class IdlePolyfill {
   private _userState: "active" | "idle" = "active";
   private _screenState: "locked" | "unlocked" = "unlocked";
   private listeners: Array<() => void> = [];
-  private timeoutId: number | null = null;
-  private started: boolean = false;
+  private timeoutId: number | undefined = undefined;
 
   constructor(threshold: number) {
     this.threshold = Math.max(threshold, 60000); // Minimum 60 seconds
@@ -73,7 +72,7 @@ class IdlePolyfill {
   };
 
   private resetIdleTimer() {
-    if (this.timeoutId) {
+    if (this.timeoutId !== undefined) {
       clearTimeout(this.timeoutId);
     }
     
@@ -100,25 +99,15 @@ class IdlePolyfill {
     return this.isIdle;
   }
 
-  addEventListener(event: string, listener: () => void) {
-    if (event === "change") {
-      this.listeners.push(listener);
-    }
+  addEventListener(_event: "change", listener: () => void) {
+    this.listeners.push(listener);
   }
 
-  removeEventListener(event: string, listener: () => void) {
-    if (event === "change") {
-      const index = this.listeners.indexOf(listener);
-      if (index > -1) {
-        this.listeners.splice(index, 1);
-      }
-    }
+  removeEventListener(_event: "change", listener: () => void) {
+    this.listeners = this.listeners.filter((existing) => existing !== listener);
   }
 
   start() {
-    if (this.started) return;
-    this.started = true;
-
     // Add event listeners for user activity
     const events = ["mousemove", "keydown", "click", "scroll", "touchstart"];
     events.forEach(event => {
@@ -133,9 +122,6 @@ class IdlePolyfill {
   }
 
   stop() {
-    if (!this.started) return;
-    this.started = false;
-
     // Remove event listeners
     const events = ["mousemove", "keydown", "click", "scroll", "touchstart"];
     events.forEach(event => {
@@ -145,10 +131,8 @@ class IdlePolyfill {
     document.removeEventListener("visibilitychange", this.handleVisibilityChange);
 
     // Clear timeout
-    if (this.timeoutId) {
-      clearTimeout(this.timeoutId);
-      this.timeoutId = null;
-    }
+    clearTimeout(this.timeoutId);
+    this.timeoutId = undefined;
 
     // Reset state
     this.isIdle = false;

@@ -8,7 +8,7 @@ import {
   useRef,
 } from "react";
 
-function getValueFromSessionStorage(key: string) {
+function getValueFromSessionStorage(key: string): unknown {
   try {
     if (typeof sessionStorage === "undefined") {
       return null;
@@ -49,14 +49,14 @@ function saveValueToSessionStorage<S>(key: string, value: S) {
  * @param key Key of the sessionStorage object
  * @param initialState Default initial value
  */
-function initialize<S>(key: string, initialState: S | (() => S)) {
+function initialize<S>(key: string, initialState?: S | (() => S)): S {
   const valueLoadedFromSessionStorage = getValueFromSessionStorage(key);
   if (valueLoadedFromSessionStorage === null) {
     return typeof initialState === "function"
       ? (initialState as () => S)()
-      : initialState;
+      : (initialState as S);
   } else {
-    return valueLoadedFromSessionStorage;
+    return valueLoadedFromSessionStorage as S;
   }
 }
 
@@ -80,7 +80,7 @@ function useSessionstorageState<S>(
   key: string,
   initialState?: S | (() => S)
 ): UseSessionstorageStateReturnValue<S> {
-  const [value, setValue] = useState(() => initialize(key, initialState));
+  const [value, setValue] = useState<S>(() => initialize(key, initialState));
   const [stateKey, setStateKey] = useState(key);
   const currentValueRef = useRef(value);
   const currentKeyRef = useRef(key);
@@ -125,7 +125,7 @@ function useSessionstorageState<S>(
     (event: StorageEvent) => {
       try {
         if (event.storageArea === sessionStorage && event.key === key) {
-          const newValue = JSON.parse(event.newValue ?? "null");
+          const newValue = JSON.parse(event.newValue ?? "null") as S;
           isUpdateFromCrossDocumentListener.current = true;
           updateSourceKeyRef.current = key;
           currentValueRef.current = newValue;

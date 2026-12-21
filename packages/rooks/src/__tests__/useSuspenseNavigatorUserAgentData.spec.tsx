@@ -385,4 +385,44 @@ describe("useSuspenseNavigatorUserAgentData", () => {
     expect(mockGetHighEntropyValues).toHaveBeenCalledWith([]);
     expect(JSON.parse(screen.getByTestId("data").textContent || "{}")).toEqual(mockData);
   });
+
+  it("should preserve Error instances when getHighEntropyValues rejects with an Error", async () => {
+    expect.hasAssertions();
+    const originalError = new Error("Explicit UA error");
+    mockGetHighEntropyValues.mockRejectedValue(originalError);
+
+    let caughtError: Error | undefined;
+    class ErrorBoundary extends React.Component<
+      { children: React.ReactNode },
+      { hasError: boolean }
+    > {
+      constructor(props: { children: React.ReactNode }) {
+        super(props);
+        this.state = { hasError: false };
+      }
+      static getDerivedStateFromError(error: Error) {
+        caughtError = error;
+        return { hasError: true };
+      }
+      render() {
+        if (this.state.hasError) {
+          return <div data-testid="ua-error-instance">{caughtError?.message}</div>;
+        }
+        return this.props.children;
+      }
+    }
+
+    render(
+      <ErrorBoundary>
+        <SuspenseWrapper>
+          <TestComponent hints={["architecture"]} />
+        </SuspenseWrapper>
+      </ErrorBoundary>
+    );
+
+    await flushUntil(() => {
+      expect(screen.getByTestId("ua-error-instance")).toBeInTheDocument();
+    });
+    expect(caughtError).toBe(originalError);
+  });
 });

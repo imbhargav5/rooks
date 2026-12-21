@@ -12,7 +12,7 @@ import { useGlobalObjectEventListener } from "./useGlobalObjectEventListener";
  * @see https://rooks.vercel.app/docs/hooks/useOnWindowResize
  */
 function useOnWindowResize(
-  callback: EventListener,
+  callback: (event: WindowEventMap["resize"]) => void,
   when = true,
   isLayoutEffect = false
 ): void {

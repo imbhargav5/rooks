@@ -692,4 +692,122 @@ describe("useSuspenseSessionStorageState", () => {
             Object.defineProperty(window, 'sessionStorage', originalSessionStorage);
         }
     });
+
+    it("handles clearCache(key), getItem/removeItem errors, undefined sessionStorage delete, non-Error throws, and event error paths", async () => {
+        expect.hasAssertions();
+
+        // 1. clearCache(specificKey) when pending (both resolve and reject)
+        const pending1 = render(
+            <SuspenseWrapper>
+                <TestComponent storageKey="evict-resolve" initializer={() => "ok"} />
+            </SuspenseWrapper>
+        );
+        clearCache("evict-resolve");
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 20));
+        });
+        pending1.unmount();
+
+        const pending2 = render(
+            <SuspenseWrapper>
+                <TestComponent
+                    storageKey="evict-reject"
+                    initializer={() => {
+                        throw "non-error-string";
+                    }}
+                />
+            </SuspenseWrapper>
+        );
+        clearCache("evict-reject");
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 20));
+        });
+        pending2.unmount();
+
+        // 2. getItem throwing falls back to null; removeItem throwing logs error
+        const getItemSpy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+            throw new Error("getItem boom");
+        });
+        const removeItemSpy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+            throw new Error("removeItem boom");
+        });
+
+        let shouldThrowOnStorageEvent = false;
+        const { unmount } = render(
+            <SuspenseWrapper>
+                <TestComponent
+                    storageKey="err-paths"
+                    initializer={(v) => {
+                        if (shouldThrowOnStorageEvent) {
+                            throw new Error("storage event init boom");
+                        }
+                        return v ?? "fallback";
+                    }}
+                />
+            </SuspenseWrapper>
+        );
+
+        await flushUntil(() => {
+            expect(screen.getByTestId("test-value")).toBeInTheDocument();
+        });
+        expect(screen.getByTestId("test-value").textContent).toBe('"fallback"');
+
+        // Trigger deleteItem -> hits removeItem catch
+        await act(async () => {
+            fireEvent.click(screen.getByTestId("test-delete"));
+        });
+        expect(removeItemSpy).toHaveBeenCalledWith("err-paths");
+
+        getItemSpy.mockRestore();
+        removeItemSpy.mockRestore();
+
+        // 3. StorageEvent for unrelated key (ignored) + StorageEvent where initializer throws
+        await act(async () => {
+            window.dispatchEvent(
+                new StorageEvent("storage", {
+                    key: "other-key",
+                    newValue: '"x"',
+                    storageArea: sessionStorage,
+                })
+            );
+        });
+        shouldThrowOnStorageEvent = true;
+        await act(async () => {
+            window.dispatchEvent(
+                new StorageEvent("storage", {
+                    key: "err-paths",
+                    newValue: '"boom"',
+                    storageArea: sessionStorage,
+                })
+            );
+        });
+        shouldThrowOnStorageEvent = false;
+
+        // 4. Malformed CustomEvent with null detail hits handleCustomEvent catch
+        await act(async () => {
+            document.dispatchEvent(
+                new CustomEvent("rooks-err-paths-sessionstorage-update", {
+                    detail: null,
+                })
+            );
+        });
+
+        // 5. deleteItem when sessionStorage is undefined
+        const origSS = Object.getOwnPropertyDescriptor(window, "sessionStorage");
+        Object.defineProperty(window, "sessionStorage", {
+            value: undefined,
+            configurable: true,
+        });
+        try {
+            await act(async () => {
+                fireEvent.click(screen.getByTestId("test-delete"));
+            });
+        } finally {
+            if (origSS) {
+                Object.defineProperty(window, "sessionStorage", origSS);
+            }
+        }
+
+        unmount();
+    });
 });

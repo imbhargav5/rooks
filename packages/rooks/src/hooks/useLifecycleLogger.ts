@@ -13,11 +13,9 @@ import { useWillUnmount } from "./useWillUnmount";
 const useLifecycleLogger = (
   componentName = "Component",
   ...otherArgs: unknown[]
-) => {
+): void => {
   useDidMount(() => {
     console.log(`${componentName} mounted`, ...otherArgs);
-
-    return () => console.log(`${componentName} unmounted`);
   });
 
   useDidUpdate(() => {

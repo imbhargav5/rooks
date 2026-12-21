@@ -14,7 +14,7 @@ type Options = {
    * events are listened to on the window. Only works with object refs. If you want to use with callback refs,
    * please use useKeyRef instead.
    */
-  target?: RefObject<HTMLElement>;
+  target?: RefObject<HTMLElement | null>;
   /**
    * Condition which if true, will enable the event listeners
    */
@@ -32,7 +32,7 @@ type KeyBindings = { [key: string]: (event: KeyboardEvent) => void };
  * @param {Options} options
  * @see https://rooks.vercel.app/docs/hooks/useKeyBindings
  */
-const useKeyBindings = (keyBindings: KeyBindings, options?: Options) => {
+const useKeyBindings = (keyBindings: KeyBindings, options?: Options): void => {
   for (const key in keyBindings) {
 
     const handler = keyBindings[key];

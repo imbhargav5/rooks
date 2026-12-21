@@ -80,4 +80,16 @@ describe("useOnClickRef", () => {
       expect.any(Function)
     );
   });
+
+  it("should safely ignore null passed to the callback ref", () => {
+    expect.hasAssertions();
+    const { result } = renderHook(() => useOnClickRef(onClick));
+    const ref = result.current;
+
+    expect(() => {
+      act(() => {
+        ref(null);
+      });
+    }).not.toThrow();
+  });
 });

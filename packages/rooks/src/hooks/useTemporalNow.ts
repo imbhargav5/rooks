@@ -45,7 +45,7 @@ type Snapshot = {
 };
 
 class ClockStore {
-  private snapshot: Snapshot | null;
+  private snapshot: Snapshot;
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -58,17 +58,11 @@ class ClockStore {
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-
-    if (this.listeners.size === 1) {
-      this.start();
-    }
+    this.start();
 
     return () => {
       this.listeners.delete(listener);
-
-      if (this.listeners.size === 0) {
-        this.stop();
-      }
+      this.stop();
     };
   };
 
@@ -88,13 +82,8 @@ class ClockStore {
   }
 
   private start() {
-    if (this.timer !== null) {
-      return;
-    }
-
-    const instant = this.snapshot?.instant ?? getCurrentInstant();
     const delay = computeDelayFromInstant(
-      instant,
+      this.snapshot.instant,
       this.precision,
       this.timeZone
     );
@@ -176,10 +165,8 @@ function deriveValue<K extends TemporalNowKind>(
       return zonedDateTime as ResultMap[K];
     case "plainDateTime":
       return zonedDateTime.toPlainDateTime() as ResultMap[K];
-    case "plainDate":
+    default:
       return zonedDateTime.toPlainDate() as ResultMap[K];
-    case "instant":
-      return snapshot.instant as ResultMap[K];
   }
 }
 

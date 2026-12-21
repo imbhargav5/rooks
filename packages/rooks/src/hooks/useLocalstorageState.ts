@@ -9,7 +9,7 @@ import {
 } from "react";
 
 // Gets value from localstorage
-function getValueFromLocalStorage(key: string) {
+function getValueFromLocalStorage(key: string): unknown {
   try {
     if (typeof localStorage === "undefined") {
       return null;
@@ -51,14 +51,14 @@ function saveValueToLocalStorage<S>(key: string, value: S) {
  * @param key Key of the localStorage object
  * @param initialState Default initial value
  */
-function initialize<S>(key: string, initialState: S | (() => S)) {
+function initialize<S>(key: string, initialState?: S | (() => S)): S {
   const valueLoadedFromLocalStorage = getValueFromLocalStorage(key);
   if (valueLoadedFromLocalStorage === null) {
     return typeof initialState === "function"
       ? (initialState as () => S)()
-      : initialState;
+      : (initialState as S);
   } else {
-    return valueLoadedFromLocalStorage;
+    return valueLoadedFromLocalStorage as S;
   }
 }
 
@@ -80,7 +80,7 @@ function useLocalstorageState<S>(
   key: string,
   initialState?: S | (() => S)
 ): UseLocalstorageStateReturnValue<S> {
-  const [value, setValue] = useState(() => initialize(key, initialState));
+  const [value, setValue] = useState<S>(() => initialize(key, initialState));
   const [stateKey, setStateKey] = useState(key);
   const currentValueRef = useRef(value);
   const currentKeyRef = useRef(key);
@@ -126,7 +126,7 @@ function useLocalstorageState<S>(
     (event: StorageEvent) => {
       try {
         if (event.storageArea === localStorage && event.key === key) {
-          const newValue = JSON.parse(event.newValue ?? "null");
+          const newValue = JSON.parse(event.newValue ?? "null") as S;
           isUpdateFromCrossDocumentListener.current = true;
           updateSourceKeyRef.current = key;
           currentValueRef.current = newValue;

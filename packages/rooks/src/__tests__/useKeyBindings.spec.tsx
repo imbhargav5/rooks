@@ -80,4 +80,21 @@ describe("useKeyBindings", () => {
     });
     expect(valueElement.innerHTML).toBe("3");
   });
+
+  it("ignores keys with undefined handlers", () => {
+    expect.hasAssertions();
+    function UndefinedHandlerApp() {
+      useKeyBindings({
+        x: undefined as unknown as (event: KeyboardEvent) => void,
+      });
+      return <div data-testid="undefined-handler" />;
+    }
+
+    expect(() => {
+      render(<UndefinedHandlerApp />);
+      act(() => {
+        fireEvent.keyDown(window, { key: "x" });
+      });
+    }).not.toThrow();
+  });
 });

@@ -614,4 +614,44 @@ describe("useSuspenseNavigatorBattery", () => {
             expect(screen.getByTestId("error")).toBeInTheDocument();
         });
     });
-}); 
+
+    it("should preserve Error instances when getBattery rejects with an Error", async () => {
+        expect.hasAssertions();
+        const originalError = new Error("Explicit battery error");
+        mockGetBattery.mockRejectedValue(originalError);
+
+        let caughtError: Error | undefined;
+        class ErrorBoundary extends React.Component<
+            { children: React.ReactNode },
+            { hasError: boolean }
+        > {
+            constructor(props: { children: React.ReactNode }) {
+                super(props);
+                this.state = { hasError: false };
+            }
+            static getDerivedStateFromError(error: Error) {
+                caughtError = error;
+                return { hasError: true };
+            }
+            render() {
+                if (this.state.hasError) {
+                    return <div data-testid="error-instance">{caughtError?.message}</div>;
+                }
+                return this.props.children;
+            }
+        }
+
+        render(
+            <ErrorBoundary>
+                <SuspenseWrapper>
+                    <TestComponent />
+                </SuspenseWrapper>
+            </ErrorBoundary>
+        );
+
+        await flushUntil(() => {
+            expect(screen.getByTestId("error-instance")).toBeInTheDocument();
+        });
+        expect(caughtError).toBe(originalError);
+    });
+});

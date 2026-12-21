@@ -8,24 +8,25 @@ import { useDidUpdate } from "./useDidUpdate";
 
 export type PropsRecord = Record<string, unknown>;
 
-export function useWhyDidYouUpdate(
+export function useWhyDidYouUpdate<T extends object = PropsRecord>(
   componentName: string,
-  currentProps: PropsRecord,
+  currentProps: T,
   enableLogging = true
-) {
+): void {
   const previousProps = useRef<PropsRecord>({});
   useDidUpdate(() => {
+    const currentPropsRecord = currentProps as PropsRecord;
     if (previousProps.current && enableLogging) {
       const combinedKeys = Object.keys({
         ...previousProps.current,
-        ...currentProps,
+        ...currentPropsRecord,
       });
       const changedProps: PropsRecord = {};
       combinedKeys.forEach((key) => {
-        if (!Object.is(previousProps.current[key], currentProps[key])) {
+        if (!Object.is(previousProps.current[key], currentPropsRecord[key])) {
           changedProps[key] = {
             from: previousProps.current[key],
-            to: currentProps[key],
+            to: currentPropsRecord[key],
           };
         }
       });
@@ -37,6 +38,6 @@ export function useWhyDidYouUpdate(
   }, [currentProps, componentName, enableLogging]);
 
   useEffect(() => {
-    previousProps.current = currentProps;
+    previousProps.current = currentProps as PropsRecord;
   });
 }

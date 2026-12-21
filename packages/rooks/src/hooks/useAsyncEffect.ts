@@ -34,7 +34,7 @@ function useAsyncEffect<T>(
   effect: Effect<T>,
   deps: DependencyList,
   cleanup?: CleanupFunction<T>
-) {
+): void {
   // We need to synchronize the async callback response with
   // the closure it was called in
   const lastCallId = useRef(0);

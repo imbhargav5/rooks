@@ -24,12 +24,10 @@ declare global {
 }
 
 // Cache entry interface
-interface CacheEntry {
-    promise: Promise<BatteryManager>;
-    status: 'pending' | 'resolved' | 'rejected';
-    result?: BatteryManager;
-    error?: Error;
-}
+type CacheEntry =
+    | { promise: Promise<BatteryManager>; status: 'pending' }
+    | { promise: Promise<BatteryManager>; status: 'resolved'; result: BatteryManager }
+    | { promise: Promise<BatteryManager>; status: 'rejected'; error: Error };
 
 // Cache for storing promise and result - only one entry needed since there are no parameters
 let cacheEntry: CacheEntry | null = null;
@@ -95,20 +93,27 @@ function useSuspenseNavigatorBattery(): BatteryManager {
         // Create new cache entry with promise
         const promise = navigator.getBattery();
 
-        cacheEntry = {
+        const pendingEntry: CacheEntry = {
             promise,
             status: 'pending'
         };
+        cacheEntry = pendingEntry;
 
         // Handle promise resolution/rejection
         promise
             .then((result) => {
-                cacheEntry!.status = 'resolved';
-                cacheEntry!.result = result;
+                cacheEntry = {
+                    promise,
+                    status: 'resolved',
+                    result,
+                };
             })
             .catch((error) => {
-                cacheEntry!.status = 'rejected';
-                cacheEntry!.error = error instanceof Error ? error : new Error(String(error));
+                cacheEntry = {
+                    promise,
+                    status: 'rejected',
+                    error: error instanceof Error ? error : new Error(String(error)),
+                };
             });
     }
 
@@ -123,11 +128,10 @@ function useSuspenseNavigatorBattery(): BatteryManager {
         throw cacheEntry.error;
     }
 
-    const initialBattery = cacheEntry.result!;
+    const initialBattery = cacheEntry.result;
 
     // Set up event listeners for battery status changes
     useEffect(() => {
-        if (!initialBattery) return;
 
         // Initialize state with current battery values
         setBatteryState({
@@ -141,31 +145,31 @@ function useSuspenseNavigatorBattery(): BatteryManager {
 
         // Event handlers to update state when battery properties change
         const handleChargingChange = () => {
-            setBatteryState((prev: BatteryManager | null) => prev ? {
-                ...prev,
+            setBatteryState((prev: BatteryManager | null) => ({
+                ...prev!,
                 charging: initialBattery.charging
-            } : null);
+            }));
         };
 
         const handleChargingTimeChange = () => {
-            setBatteryState((prev: BatteryManager | null) => prev ? {
-                ...prev,
+            setBatteryState((prev: BatteryManager | null) => ({
+                ...prev!,
                 chargingTime: initialBattery.chargingTime
-            } : null);
+            }));
         };
 
         const handleDischargingTimeChange = () => {
-            setBatteryState((prev: BatteryManager | null) => prev ? {
-                ...prev,
+            setBatteryState((prev: BatteryManager | null) => ({
+                ...prev!,
                 dischargingTime: initialBattery.dischargingTime
-            } : null);
+            }));
         };
 
         const handleLevelChange = () => {
-            setBatteryState((prev: BatteryManager | null) => prev ? {
-                ...prev,
+            setBatteryState((prev: BatteryManager | null) => ({
+                ...prev!,
                 level: initialBattery.level
-            } : null);
+            }));
         };
 
         // Add event listeners

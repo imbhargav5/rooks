@@ -506,4 +506,41 @@ describe("useBrowserCookieState matrix", () => {
       expect(secondHook.result.current[0]).toEqual(next);
     }
   );
+
+  it("supports lazy initialValue function and Date expires option", () => {
+    expect.hasAssertions();
+    const initializer = vi.fn(() => "lazy-default");
+    const expires = new Date("2030-01-01T00:00:00.000Z");
+    const { result } = renderHook(() =>
+      useBrowserCookieState("lazy-date-cookie", initializer, {
+        path: "/",
+        expires,
+      })
+    );
+
+    expect(result.current[0]).toBe("lazy-default");
+    expect(initializer).toHaveBeenCalled();
+
+    act(() => {
+      result.current[1]("saved-with-date");
+    });
+
+    expect(result.current[0]).toBe("saved-with-date");
+    clearCookie("lazy-date-cookie");
+  });
+
+  it("throws TypeError when attempting to store a non-JSON-serializable value with defaultEncode", () => {
+    expect.hasAssertions();
+    const { result } = renderHook(() =>
+      useBrowserCookieState<string>("non-serializable-cookie", "init", {
+        path: "/",
+      })
+    );
+
+    expect(() => {
+      act(() => {
+        result.current[1](undefined as unknown as string);
+      });
+    }).toThrow(TypeError);
+  });
 });

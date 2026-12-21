@@ -32,19 +32,18 @@ export function useToggle<S>(initialValue: S): [S, () => void];
  * @param initialValue the initial value
  * @param toggleFunction A toggle function. This allows for non boolean toggles and custom actions
  * @example
- * const [value, dispatch] = useToggle(1, (state, action) => {
- *   switch (action.type) {
- *     case "increment": return state + 1;
- *     case "decrement": return state - 1;
- *     default: return state;
- *   }
+ * const [value, toggle] = useToggle("on", _value => _value === "on" ? "off" : "on");
+ * toggle();
+ *
+ * const [count, dispatch] = useToggle(1, (state, action: "inc" | "dec") => {
+ *   return action === "inc" ? state + 1 : state - 1;
  * });
- * dispatch({ type: "increment" });
+ * dispatch("inc");
  */
-export function useToggle<S, A>(
+export function useToggle<S, A = void>(
   initialValue: S,
   toggleFunction: (currentValue: S, action: A) => S
-): [S, Dispatch<A>];
+): [S, [A] extends [void] ? () => void : Dispatch<A>];
 
 /**
  * Use toggle hook helps you easily toggle a value
@@ -56,18 +55,15 @@ export function useToggle<S, A>(
  * // value is "on"
  * // toggle() will change value to "off". Calling it again will change value to "on".
  */
-export function useToggle<S = boolean, A = never>(
+export function useToggle<S = boolean, A = void>(
   initialValue: S = false as S,
   toggleFunction?: ReducerWithoutAction<S> | ((currentValue: S, action: A) => S)
 ): [S, () => void] | [S, Dispatch<A>] {
-  if (toggleFunction) {
-    return useReducer(
-      toggleFunction as (currentValue: S, action: A) => S,
-      initialValue
-    ) as [S, Dispatch<A>];
-  }
   return useReducer(
-    defaultToggleFunction as ReducerWithoutAction<S>,
+    (toggleFunction ?? defaultToggleFunction) as (
+      currentValue: S,
+      action: A
+    ) => S,
     initialValue
-  ) as [S, () => void];
+  ) as [S, () => void] | [S, Dispatch<A>];
 }

@@ -151,7 +151,6 @@ function useMeasure(
     defaultMeasurements
   );
   const onMeasureRef = useRef(onMeasure);
-  const resizeObserverRef = useRef<ResizeObserver | null>(null);
 
   // Keep onMeasure callback fresh
   useEffect(() => {
@@ -191,10 +190,6 @@ function useMeasure(
   // Set up ResizeObserver when node changes
   useEffect(() => {
     if (!node || disabled) {
-      if (resizeObserverRef.current) {
-        resizeObserverRef.current.disconnect();
-        resizeObserverRef.current = null;
-      }
       return noop;
     }
 
@@ -208,7 +203,6 @@ function useMeasure(
 
     // Create ResizeObserver
     const observer = new ResizeObserver(handleResizeObserver);
-    resizeObserverRef.current = observer;
 
     // Start observing with content-box to track inner content changes
     observer.observe(node, { box: "content-box" });
@@ -218,7 +212,6 @@ function useMeasure(
 
     return () => {
       observer.disconnect();
-      resizeObserverRef.current = null;
     };
   }, [node, disabled, handleResizeObserver, measureFunction]);
 

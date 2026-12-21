@@ -101,4 +101,64 @@ describe("useIsDroppingFiles", () => {
       expect(windowDropZone).toHaveStyle("background-color: rgb(255, 255, 255)")
     );
   });
+
+  it("handles non-file drags, dragOver activation, repeated dragEnter, and drop events", async () => {
+    expect.hasAssertions();
+    const TestComponent = () => {
+      const [ref, isDropping] = useIsDroppingFiles();
+      return (
+        <div ref={ref} data-testid="drop-zone">
+          {isDropping ? "dropping" : "idle"}
+        </div>
+      );
+    };
+
+    const { getByTestId } = render(<TestComponent />);
+    const dropZone = getByTestId("drop-zone");
+
+    // dragOver with Files while idle sets isDropping = true
+    act(() => {
+      fireEvent.dragOver(dropZone, {
+        dataTransfer: { files: [], types: ["Files"] },
+      });
+    });
+    expect(dropZone).toHaveTextContent("dropping");
+
+    // dragEnter with Files while already dropping keeps isDropping = true
+    act(() => {
+      fireEvent.dragEnter(dropZone, {
+        dataTransfer: { files: [], types: ["Files"] },
+      });
+    });
+    expect(dropZone).toHaveTextContent("dropping");
+
+    // dragOver without Files sets isDropping = false
+    act(() => {
+      fireEvent.dragOver(dropZone, {
+        dataTransfer: { files: [], types: ["text/plain"] },
+      });
+    });
+    expect(dropZone).toHaveTextContent("idle");
+
+    // dragEnter without Files keeps/sets isDropping = false
+    act(() => {
+      fireEvent.dragEnter(dropZone, {
+        dataTransfer: { files: [], types: ["text/plain"] },
+      });
+    });
+    expect(dropZone).toHaveTextContent("idle");
+
+    // Activate via dragEnter then drop sets isDropping = false
+    act(() => {
+      fireEvent.dragEnter(dropZone, {
+        dataTransfer: { files: [], types: ["Files"] },
+      });
+    });
+    expect(dropZone).toHaveTextContent("dropping");
+
+    act(() => {
+      fireEvent.drop(dropZone);
+    });
+    expect(dropZone).toHaveTextContent("idle");
+  });
 });

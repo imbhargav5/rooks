@@ -325,4 +325,52 @@ describe("useWebWorker", () => {
     expect(firstWorker.terminate).toHaveBeenCalled();
     expect(mockWorkerConstructor).toHaveBeenCalledWith("/worker2.js");
   });
+
+  it("should safely no-op terminate when worker is already terminated", () => {
+    expect.hasAssertions();
+    const { result } = renderHook(() => useWebWorker("/worker.js"));
+
+    act(() => {
+      result.current.terminate();
+    });
+    expect(mockWorker.terminate).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      result.current.terminate();
+    });
+    expect(mockWorker.terminate).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe("terminated");
+  });
+
+  it("should warn and not post message when status is terminated even if worker ref is recreated", () => {
+    expect.hasAssertions();
+    const { result, rerender } = renderHook(
+      ({ url }) => useWebWorker(url),
+      { initialProps: { url: "/worker1.js" } }
+    );
+
+    act(() => {
+      result.current.terminate();
+    });
+    expect(result.current.status).toBe("terminated");
+
+    const nextWorker = {
+      postMessage: vi.fn(),
+      terminate: vi.fn(),
+      onmessage: null,
+      onerror: null,
+    };
+    mockWorker = nextWorker;
+
+    rerender({ url: "/worker2.js" });
+
+    act(() => {
+      result.current.postMessage({ hello: "world" });
+    });
+
+    expect(consoleWarnSpy).toHaveBeenCalledWith(
+      "Cannot post message to terminated worker"
+    );
+    expect(nextWorker.postMessage).not.toHaveBeenCalled();
+  });
 });

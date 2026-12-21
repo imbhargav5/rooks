@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { noop } from "@/utils/noop";
 import type { CallbackRef, HTMLElementOrNull } from "@/utils/utils";
 import { useFreshRef } from "./useFreshRef";
@@ -86,8 +86,7 @@ function readSize(
     const contentSize = entry
       ? { width: entry.contentRect.width, height: entry.contentRect.height }
       : readFallbackContentSize(node);
-    const pixelRatio =
-      typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+    const pixelRatio = globalThis.devicePixelRatio || 1;
     return {
       width: contentSize.width * pixelRatio,
       height: contentSize.height * pixelRatio,
@@ -127,12 +126,16 @@ function useSize(options: UseSizeOptions = {}): [CallbackRef, Size] {
   const pendingEntryRef = useRef<ResizeObserverEntry | undefined>(undefined);
   const onChangeRef = useFreshRef(onChange, true);
 
-  const updateSize = useCallback(
-    (entry?: ResizeObserverEntry) => {
-      if (!node || disabled) {
-        return;
-      }
+  useEffect(() => {
+    if (disabled || !node) {
+      sizeRef.current = defaultSize;
+      // Reset the snapshot when its external observation source is detached.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSize(defaultSize);
+      return noop;
+    }
 
+    const updateSize = (entry?: ResizeObserverEntry) => {
       const nextSize = readSize(node, box, entry);
       const currentSize = sizeRef.current;
       if (
@@ -145,12 +148,9 @@ function useSize(options: UseSizeOptions = {}): [CallbackRef, Size] {
       sizeRef.current = nextSize;
       setSize(nextSize);
       onChangeRef.current?.(nextSize);
-    },
-    [box, disabled, node, onChangeRef]
-  );
+    };
 
-  const scheduleMeasurement = useCallback(
-    (entry?: ResizeObserverEntry) => {
+    const scheduleMeasurement = (entry?: ResizeObserverEntry) => {
       pendingEntryRef.current = entry;
       if (debounce <= 0) {
         updateSize(entry);
@@ -164,18 +164,7 @@ function useSize(options: UseSizeOptions = {}): [CallbackRef, Size] {
         timeoutRef.current = null;
         updateSize(pendingEntryRef.current);
       }, debounce);
-    },
-    [debounce, updateSize]
-  );
-
-  useEffect(() => {
-    if (disabled || !node) {
-      sizeRef.current = defaultSize;
-      // Reset the snapshot when its external observation source is detached.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSize(defaultSize);
-      return noop;
-    }
+    };
 
     if (typeof ResizeObserver === "undefined") {
       scheduleMeasurement();
@@ -205,7 +194,7 @@ function useSize(options: UseSizeOptions = {}): [CallbackRef, Size] {
         timeoutRef.current = null;
       }
     };
-  }, [box, disabled, node, scheduleMeasurement]);
+  }, [box, debounce, disabled, node, onChangeRef]);
 
   return [ref as (node: HTMLElementOrNull) => void, size];
 }

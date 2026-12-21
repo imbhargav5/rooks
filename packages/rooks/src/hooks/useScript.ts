@@ -76,10 +76,6 @@ function findExistingScript(
   src?: string | null,
   id?: string
 ): HTMLScriptElement | null {
-  if (typeof document === "undefined") {
-    return null;
-  }
-
   if (id) {
     const byId = document.getElementById(id);
     if (byId instanceof HTMLScriptElement) {
@@ -152,9 +148,7 @@ function setRecordState(
   record.status = status;
   record.error = error;
 
-  if (record.script) {
-    record.script.setAttribute(SCRIPT_STATUS_ATTRIBUTE, status);
-  }
+  record.script?.setAttribute(SCRIPT_STATUS_ATTRIBUTE, status);
 
   notify(record);
 }
@@ -162,7 +156,7 @@ function setRecordState(
 function applyScriptOptions(
   script: HTMLScriptElement,
   src: string,
-  options: UseScriptOptions
+  options: UseScriptOptions & { attrs: Record<string, string> }
 ) {
   if (options.id) {
     script.id = options.id;
@@ -190,7 +184,7 @@ function applyScriptOptions(
     script.referrerPolicy = options.referrerPolicy;
   }
 
-  for (const [attribute, value] of Object.entries(options.attrs ?? {})) {
+  for (const [attribute, value] of Object.entries(options.attrs)) {
     script.setAttribute(attribute, value);
   }
 }
@@ -229,7 +223,7 @@ function attachScriptEvents(record: ScriptRecord) {
 function createScript(
   record: ScriptRecord,
   src: string,
-  options: UseScriptOptions
+  options: UseScriptOptions & { attrs: Record<string, string> }
 ) {
   const script = document.createElement("script");
   applyScriptOptions(script, src, options);
@@ -257,14 +251,11 @@ function syncExistingScriptRecord(
 }
 
 function getOrCreateRecord(
+  key: string,
   src: string | null | undefined,
-  options: UseScriptOptions
-): ScriptRecord | null {
+  options: UseScriptOptions & { attrs: Record<string, string> }
+): ScriptRecord {
   const keys = getRecordKeys(src, options.id);
-  const key = keys[0];
-  if (!key || typeof document === "undefined") {
-    return null;
-  }
 
   const existing = keys
     .map((candidateKey) => scriptRegistry.get(candidateKey))
@@ -280,8 +271,6 @@ function getOrCreateRecord(
     const existingScript = findExistingScript(src, options.id);
 
     if (existingScript && existing.script !== existingScript) {
-      syncExistingScriptRecord(existing, existingScript);
-    } else if (!existing.script && existingScript) {
       syncExistingScriptRecord(existing, existingScript);
     } else if (!existing.script && src && !options.shouldPreventLoad) {
       createScript(existing, src, options);
@@ -351,9 +340,7 @@ function disposeRecord(record: ScriptRecord, removeOnUnmount: boolean) {
   }
 
   for (const key of record.keys) {
-    if (scriptRegistry.get(key) === record) {
-      scriptRegistry.delete(key);
-    }
+    scriptRegistry.delete(key);
   }
 }
 
@@ -423,16 +410,7 @@ function useScript(
       return () => {};
     }
 
-    const record = getOrCreateRecord(src, normalizedOptions);
-
-    if (!record) {
-      setState({
-        status: "idle",
-        error: null,
-        script: null,
-      });
-      return () => {};
-    }
+    const record = getOrCreateRecord(recordKey, src, normalizedOptions);
 
     record.refCount += 1;
     record.removeWhenUnused ||= normalizedOptions.removeOnUnmount;

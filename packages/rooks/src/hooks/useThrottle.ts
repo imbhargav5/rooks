@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { noop } from "@/utils/noop";
 import { useFreshRef } from "./useFreshRef";
 
-type Callback<T> = (...args: T[]) => void;
+type LegacyCallback<T> = (...args: T[]) => void;
+type Callback<Args extends unknown[]> = (...args: Args) => void;
 
 /**
  * useThrottle
@@ -14,17 +15,25 @@ type Callback<T> = (...args: T[]) => void;
  * @returns [Callback, isReady] The throttled callback and if it is currently throttled
  * @see https://rooks.vercel.app/docs/hooks/useThrottle
  */
+function useThrottle<Args extends unknown[]>(
+  callback: Callback<Args>,
+  timeout?: number
+): [Callback<Args>, boolean];
 function useThrottle<T>(
-  callback: Callback<T>,
+  callback: LegacyCallback<T>,
+  timeout?: number
+): [LegacyCallback<T>, boolean];
+function useThrottle(
+  callback: (...args: never[]) => void,
   timeout = 300
-): [Callback<T>, boolean] {
+): [(...args: never[]) => void, boolean] {
   const [ready, setReady] = useState(true);
   const readyRef = useRef(true);
   const timerRef = useRef<number | undefined>(undefined);
   const callbackRef = useFreshRef(callback, true);
 
   const throttledFunction = useCallback(
-    (...args: T[]) => {
+    (...args: never[]) => {
       if (!readyRef.current) {
         return;
       }

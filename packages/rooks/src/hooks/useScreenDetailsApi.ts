@@ -107,8 +107,6 @@ function useScreenDetailsApi(options: UseScreenDetailsApiOptions = {}): UseScree
   
   // Fetch screen details from the API
   const fetchScreenDetails = useCallback(async (): Promise<void> => {
-    if (!isSupported) return;
-    
     setIsLoading(true);
     setError(null);
     
@@ -131,7 +129,7 @@ function useScreenDetailsApi(options: UseScreenDetailsApiOptions = {}): UseScree
     } finally {
       setIsLoading(false);
     }
-  }, [isSupported]);
+  }, []);
   
   // Request permission to access screen details
   const requestPermission = useCallback(async (): Promise<void> => {
@@ -172,13 +170,8 @@ function useScreenDetailsApi(options: UseScreenDetailsApiOptions = {}): UseScree
   // Refresh screen details
   const refresh = useCallback(async (): Promise<void> => {
     if (!hasPermission) return;
-    
-    try {
-      await fetchScreenDetails();
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      setError(errorMessage);
-    }
+
+    await fetchScreenDetails();
   }, [hasPermission, fetchScreenDetails]);
   
   // Handle screen change events
@@ -195,20 +188,18 @@ function useScreenDetailsApi(options: UseScreenDetailsApiOptions = {}): UseScree
   }, [autoRefresh, refresh]);
   
   const handlePermissionChange = useCallback(() => {
-    if (permissionStatusRef.current) {
-      const newState = permissionStatusRef.current.state;
-      if (newState === "denied") {
-        setHasPermission(false);
-        setScreens([]);
-        setCurrentScreen(null);
-        setError("Permission denied for window-management");
-      } else if (newState === "granted") {
-        setHasPermission(true);
-        setError(null);
-        // Optionally refresh screen details when permission is granted
-        if (autoRefresh) {
-          refresh();
-        }
+    const newState = permissionStatusRef.current!.state;
+    if (newState === "denied") {
+      setHasPermission(false);
+      setScreens([]);
+      setCurrentScreen(null);
+      setError("Permission denied for window-management");
+    } else if (newState === "granted") {
+      setHasPermission(true);
+      setError(null);
+      // Optionally refresh screen details when permission is granted
+      if (autoRefresh) {
+        refresh();
       }
     }
   }, [autoRefresh, refresh]);

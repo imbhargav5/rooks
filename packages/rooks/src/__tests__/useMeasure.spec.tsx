@@ -476,5 +476,43 @@ describe("useMeasure", () => {
         outerScrollHeight: 0,
       });
     });
+
+    test("should skip pending debounced measurement if disabled before debounce fires", async () => {
+      expect.hasAssertions();
+      const onMeasure = vi.fn();
+
+      function TestComponent({ disabled }: { disabled: boolean }) {
+        const [ref] = useMeasure({ debounce: 80, disabled, onMeasure });
+        return <div ref={ref} data-testid="debounced-disable" />;
+      }
+
+      const { rerender } = render(<TestComponent disabled={false} />);
+      rerender(<TestComponent disabled={true} />);
+
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+      });
+
+      expect(onMeasure).not.toHaveBeenCalled();
+    });
+
+    test("should skip pending debounced measurement if node detaches before debounce fires", async () => {
+      expect.hasAssertions();
+      const onMeasure = vi.fn();
+
+      function TestComponent({ show }: { show: boolean }) {
+        const [ref] = useMeasure({ debounce: 80, onMeasure });
+        return show ? <div ref={ref} data-testid="debounced-node" /> : null;
+      }
+
+      const { rerender } = render(<TestComponent show={true} />);
+      rerender(<TestComponent show={false} />);
+
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+      });
+
+      expect(onMeasure).not.toHaveBeenCalled();
+    });
   });
 });

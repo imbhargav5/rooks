@@ -5,7 +5,7 @@ import { useState, useCallback, ChangeEvent, FormEvent } from "react";
  */
 type ValidatorFunction<T> = (
   name: keyof T,
-  value: any,
+  value: T[keyof T],
   values: T
 ) => string | undefined;
 
@@ -66,7 +66,7 @@ interface UseFormStateReturnValue<T> {
   /**
    * Set a specific field value
    */
-  setFieldValue: (name: keyof T, value: any) => void;
+  setFieldValue: <K extends keyof T>(name: K, value: T[K]) => void;
   /**
    * Set a specific field error
    */
@@ -152,7 +152,7 @@ interface UseFormStateReturnValue<T> {
  *
  * @see https://rooks.vercel.app/docs/hooks/useFormState
  */
-function useFormState<T extends Record<string, any>>({
+function useFormState<T extends object>({
   initialValues,
   validate,
   onSubmit,
@@ -163,7 +163,7 @@ function useFormState<T extends Record<string, any>>({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const validateField = useCallback(
-    (name: keyof T, value: any): string | undefined => {
+    (name: keyof T, value: T[keyof T]): string | undefined => {
       if (validate) {
         return validate(name, value, values);
       }
@@ -204,10 +204,11 @@ function useFormState<T extends Record<string, any>>({
       const fieldName = name as keyof T;
 
       // Handle checkbox inputs
-      const fieldValue =
+      const fieldValue = (
         type === "checkbox" && "checked" in event.target
           ? event.target.checked
-          : value;
+          : value
+      ) as T[keyof T];
 
       setValues((prev) => ({ ...prev, [fieldName]: fieldValue }));
       setTouched((prev) => ({ ...prev, [fieldName]: true }));
@@ -251,9 +252,12 @@ function useFormState<T extends Record<string, any>>({
     [values, validateForm, onSubmit]
   );
 
-  const setFieldValue = useCallback((name: keyof T, value: any): void => {
-    setValues((prev) => ({ ...prev, [name]: value }));
-  }, []);
+  const setFieldValue = useCallback(
+    <K extends keyof T>(name: K, value: T[K]): void => {
+      setValues((prev) => ({ ...prev, [name]: value }));
+    },
+    []
+  );
 
   const setFieldError = useCallback((name: keyof T, error: string): void => {
     setErrors((prev) => ({ ...prev, [name]: error }));

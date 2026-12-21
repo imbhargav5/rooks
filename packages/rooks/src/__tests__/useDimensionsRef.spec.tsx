@@ -2,7 +2,7 @@ import { vi } from "vitest";
 /**
  */
 import React from "react";
-import { render, cleanup } from "@testing-library/react";
+import { render, cleanup, act } from "@testing-library/react";
 import { renderHook } from "@testing-library/react";
 
 import { useDimensionsRef } from "@/hooks/useDimensionsRef";
@@ -62,6 +62,29 @@ describe("useDimensionsRef", () => {
       const { getByTestId } = render(<App />);
       const valueElement = getByTestId("value");
       expect(valueElement.textContent).toBe("120");
+    });
+
+    it("re-measures dimensions on window resize and scroll events", () => {
+      expect.hasAssertions();
+      let currentWidth = 120;
+      vi
+        .spyOn(Element.prototype, "getBoundingClientRect")
+        .mockImplementation(() => new window.DOMRect(0, 0, currentWidth, 300));
+
+      const { getByTestId } = render(<App />);
+      expect(getByTestId("value").textContent).toBe("120");
+
+      currentWidth = 240;
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+      });
+      expect(getByTestId("value").textContent).toBe("240");
+
+      currentWidth = 360;
+      act(() => {
+        window.dispatchEvent(new Event("scroll"));
+      });
+      expect(getByTestId("value").textContent).toBe("360");
     });
   });
 });

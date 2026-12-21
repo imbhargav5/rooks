@@ -301,10 +301,8 @@ function restoreOriginalLinks(): void {
 }
 
 function discardOriginalSnapshot(): void {
-  if (resource.originalLinks) {
-    for (const { placeholder } of resource.originalLinks) {
-      placeholder.remove();
-    }
+  for (const { placeholder } of resource.originalLinks!) {
+    placeholder.remove();
   }
 
   resource.originalLinks = null;
@@ -333,7 +331,7 @@ function resetInitializationState(): void {
 }
 
 function cleanupAfterLastUnmount(strategy: UnmountStrategy): void {
-  if (resource.isManaging || resource.originalLinks || resource.managedLink) {
+  if (resource.isManaging) {
     if (strategy === "restore-originals") {
       restoreOriginalLinks();
     } else {

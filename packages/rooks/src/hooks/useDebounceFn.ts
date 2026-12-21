@@ -7,7 +7,7 @@ import { useRef, useCallback, useState } from "react";
 import { useFreshCallback } from "./useFreshCallback";
 import { useTimeoutWhen } from "./useTimeoutWhen";
 
-type AnyFunction = (...args: unknown[]) => unknown;
+type AnyFunction = (...args: never[]) => unknown;
 
 type DebounceOptions = {
   leading?: boolean;
@@ -93,12 +93,10 @@ function useDebounceFn<F extends AnyFunction>(
   // and call the function
   useTimeoutWhen(
     () => {
-      // noop condition but for typechecking
-      if (typeof maxWait !== "undefined" && trailing) {
-        if (!argsRef.current) return;
+      if (trailing) {
         lastExecutionTimeRef.current = Date.now();
         try {
-          funcRef(...argsRef.current);
+          funcRef(...(argsRef.current as Parameters<F>));
         } catch (error) {
           console.warn(error);
         }
@@ -112,10 +110,9 @@ function useDebounceFn<F extends AnyFunction>(
   useTimeoutWhen(
     () => {
       if (trailing) {
-        if (!argsRef.current) return;
         lastExecutionTimeRef.current = Date.now();
         try {
-          funcRef(...argsRef.current);
+          funcRef(...(argsRef.current as Parameters<F>));
         } catch (error) {
           console.warn(error);
         }

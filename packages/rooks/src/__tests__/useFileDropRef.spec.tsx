@@ -203,4 +203,45 @@ describe("useFileDropRef", () => {
     );
   });
 
+  it("rejects files whose MIME type is not in accept", () => {
+    expect.hasAssertions();
+    render(<TestComponent />);
+    const dropArea = document.querySelector("[data-testid=drop-area]")!;
+    const file = createFileWithSize("doc.txt", "text/plain", 100);
+
+    fireEvent.drop(dropArea, {
+      dataTransfer: { files: [file] },
+    });
+
+    expect(callbacks.onDrop).toHaveBeenCalledWith([], [file]);
+    expect(callbacks.onFileAccepted).not.toHaveBeenCalled();
+    expect(callbacks.onFileRejected).toHaveBeenCalledWith(
+      file,
+      "File type not allowed"
+    );
+  });
+
+  it("prevents default on dragover events", () => {
+    expect.hasAssertions();
+    render(<TestComponent />);
+    const dropArea = document.querySelector("[data-testid=drop-area]")!;
+    const dragOverEvent = new Event("dragover", { cancelable: true });
+
+    dropArea.dispatchEvent(dragOverEvent);
+    expect(dragOverEvent.defaultPrevented).toBe(true);
+  });
+
+  it("handles drop events with no dataTransfer and default options/callbacks", () => {
+    expect.hasAssertions();
+    function DefaultDropZone() {
+      const ref = useFileDropRef();
+      return <div ref={ref} data-testid="default-drop-area" />;
+    }
+
+    const { getByTestId } = render(<DefaultDropZone />);
+    expect(() => {
+      fireEvent.drop(getByTestId("default-drop-area"));
+    }).not.toThrow();
+  });
+
 });

@@ -70,7 +70,7 @@ function computeDayBoundaryDelay(
 }
 
 class AgeStore {
-  private snapshot: Snapshot | null;
+  private snapshot: Snapshot;
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -80,17 +80,11 @@ class AgeStore {
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-
-    if (this.listeners.size === 1) {
-      this.start();
-    }
+    this.start();
 
     return () => {
       this.listeners.delete(listener);
-
-      if (this.listeners.size === 0) {
-        this.stop();
-      }
+      this.stop();
     };
   };
 
@@ -110,12 +104,7 @@ class AgeStore {
   }
 
   private start() {
-    if (this.timer !== null) {
-      return;
-    }
-
-    const instant = this.snapshot?.instant ?? getCurrentInstant();
-    const delay = computeDayBoundaryDelay(instant, this.timeZone);
+    const delay = computeDayBoundaryDelay(this.snapshot.instant, this.timeZone);
     this.timer = setTimeout(this.tick, delay);
   }
 
@@ -137,14 +126,10 @@ class AgeStore {
 }
 
 function deriveAge(
-  snapshot: Snapshot | null,
+  snapshot: Snapshot,
   birthDate: Temporal.PlainDate,
   timeZone: string
-): TemporalAgeResult | null {
-  if (snapshot === null) {
-    return null;
-  }
-
+): TemporalAgeResult {
   const today = snapshot.instant
     .toZonedDateTimeISO(timeZone)
     .toPlainDate();
@@ -214,7 +199,7 @@ function useTemporalAge(
 
   return useMemo(() => {
     if (!birthDate) return null;
-    return deriveAge(snapshot, birthDate, resolvedTimeZone);
+    return deriveAge(snapshot!, birthDate, resolvedTimeZone);
   }, [snapshot, birthDate, resolvedTimeZone]);
 }
 

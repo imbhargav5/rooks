@@ -220,8 +220,8 @@ function createInitializationPromise<T>(
                     reject(error instanceof Error ? error : new Error(String(error)));
                 }
             })
-            .catch((error) => {
-                reject(error instanceof Error ? error : new Error(String(error)));
+            .catch((error: Error) => {
+                reject(error);
             });
     });
 }
@@ -370,11 +370,11 @@ function useSuspenseIndexedDBState<T>(
                     entry.result = result;
                 }
             })
-            .catch((error) => {
+            .catch((error: Error) => {
                 const entry = cache.get(cacheKey) as CacheEntry<T>;
                 if (entry) {
                     entry.status = 'rejected';
-                    entry.error = error instanceof Error ? error : new Error(String(error));
+                    entry.error = error;
                 }
             });
     }

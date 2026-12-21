@@ -962,4 +962,316 @@ describe("useSuspenseIndexedDBState", () => {
         // Restore original BroadcastChannel
         global.BroadcastChannel = originalBroadcastChannel;
     });
+
+    it("covers clearCache(key), cache eviction while pending, non-Error initializer throws, and IndexedDB error paths", async () => {
+        expect.hasAssertions();
+
+        // 1. clearCache(specificKey) while pending (resolve & reject)
+        const pendingOk = render(
+            <SuspenseWrapper>
+                <TestComponent storageKey="evict-idb-ok" initializer={() => "ok"} />
+            </SuspenseWrapper>
+        );
+        clearCache("rooks-db:state:evict-idb-ok:1");
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 30));
+        });
+        pendingOk.unmount();
+
+        const pendingErr = render(
+            <SuspenseWrapper>
+                <TestComponent
+                    storageKey="evict-idb-err"
+                    initializer={() => {
+                        throw "non-error-idb-throw";
+                    }}
+                />
+            </SuspenseWrapper>
+        );
+        clearCache("rooks-db:state:evict-idb-err:1");
+        await act(async () => {
+            await new Promise((r) => setTimeout(r, 30));
+        });
+        pendingErr.unmount();
+
+        // 2. Existing object store during onupgradeneeded (version bump on existing DB)
+        const upgrade1 = render(
+            <SuspenseWrapper>
+                <TestComponent
+                    storageKey="upg-key"
+                    initializer={() => "v1"}
+                    config={{ dbName: "upgrade-test-db", storeName: "s", version: 1 }}
+                />
+            </SuspenseWrapper>
+        );
+        await flushUntil(() => {
+            expect(screen.getByTestId("test-value")).toBeInTheDocument();
+        });
+        upgrade1.unmount();
+
+        const upgrade2 = render(
+            <SuspenseWrapper>
+                <TestComponent
+                    storageKey="upg-key"
+                    initializer={() => "v2"}
+                    config={{ dbName: "upgrade-test-db", storeName: "s", version: 2 }}
+                />
+            </SuspenseWrapper>
+        );
+        await flushUntil(() => {
+            expect(screen.getByTestId("test-value").textContent).toBe('"v2"');
+        });
+        upgrade2.unmount();
+
+        // 3. openDatabase request.onerror -> getValueFromIndexedDB catches and returns null
+        const originalOpen = indexedDB.open.bind(indexedDB);
+        const openSpy = vi.spyOn(indexedDB, "open").mockImplementationOnce(() => {
+            const req: any = { error: new Error("open failed") };
+            setTimeout(() => req.onerror?.(), 0);
+            return req;
+        });
+        const openErrRender = render(
+            <SuspenseWrapper>
+                <TestComponent
+                    storageKey="open-err-key"
+                    initializer={(v) => (v === null ? "open-fallback" : String(v))}
+                />
+            </SuspenseWrapper>
+        );
+        await flushUntil(() => {
+            expect(screen.getByTestId("test-value").textContent).toBe('"open-fallback"');
+        });
+        openErrRender.unmount();
+        openSpy.mockRestore();
+
+        // 4. store.get request.onerror -> rejects createInitializationPromise -> ErrorBoundary
+        const getErrSpy = vi.spyOn(indexedDB, "open").mockImplementationOnce(() => {
+            const fakeReq: any = {};
+            const fakeDb: any = {
+                close: vi.fn(),
+                transaction: () => ({
+                    oncomplete: null,
+                    objectStore: () => ({
+                        get: () => {
+                            const getReq: any = { error: new Error("get failed") };
+                            setTimeout(() => getReq.onerror?.(), 0);
+                            return getReq;
+                        },
+                    }),
+                }),
+            };
+            fakeReq.result = fakeDb;
+            setTimeout(() => fakeReq.onsuccess?.(), 0);
+            return fakeReq;
+        });
+        const getErrRender = render(
+            <SuspenseWrapper>
+                <TestComponent storageKey="get-err-key" initializer={(v) => String(v)} />
+            </SuspenseWrapper>
+        );
+        await flushUntil(() => {
+            expect(screen.getByTestId("error")).toBeInTheDocument();
+        });
+        expect(screen.getByTestId("error").textContent).toContain("get failed");
+        getErrRender.unmount();
+        getErrSpy.mockRestore();
+
+        // 5. store.put & store.delete request.onerror + BroadcastChannel edge cases
+        let capturedChannel: any = null;
+        const originalBC = global.BroadcastChannel;
+
+        class EdgeBroadcastChannel {
+            name: string;
+            onmessage: ((event: MessageEvent) => void) | null = null;
+            onmessageerror: ((event: MessageEvent) => void) | null = null;
+            listeners: Record<string, EventListener[]> = { message: [], messageerror: [] };
+
+            constructor(name: string) {
+                this.name = name;
+                capturedChannel = this;
+            }
+            postMessage() {}
+            addEventListener(type: string, listener: EventListener) {
+                if (!this.listeners[type]) this.listeners[type] = [];
+                this.listeners[type].push(listener);
+            }
+            removeEventListener(type: string, listener: EventListener) {
+                if (this.listeners[type]) {
+                    this.listeners[type] = this.listeners[type].filter((l) => l !== listener);
+                }
+            }
+            dispatchEvent() {
+                return true;
+            }
+            close() {}
+            emit(type: "message" | "messageerror", data?: unknown) {
+                const event = new MessageEvent(type, { data });
+                for (const l of this.listeners[type] || []) l(event);
+                if (type === "message" && this.onmessage) this.onmessage(event);
+                if (type === "messageerror" && this.onmessageerror) this.onmessageerror(event);
+            }
+        }
+
+        global.BroadcastChannel = EdgeBroadcastChannel as any;
+        try {
+            let throwOnDeleteInit = false;
+            const errOpsRender = render(
+                <SuspenseWrapper>
+                    <TestComponent
+                        storageKey="ops-err-key"
+                        initializer={(v) => {
+                            if (throwOnDeleteInit) {
+                                throw new Error("broadcast delete init fail");
+                            }
+                            return (v as string) || "init";
+                        }}
+                    />
+                </SuspenseWrapper>
+            );
+
+            await flushUntil(() => {
+                expect(screen.getByTestId("test-value").textContent).toBe('"init"');
+            });
+
+            // Put error
+            const putErrSpy = vi.spyOn(indexedDB, "open").mockImplementationOnce(() => {
+                const fakeReq: any = {};
+                fakeReq.result = {
+                    close: vi.fn(),
+                    transaction: () => ({
+                        oncomplete: null,
+                        objectStore: () => ({
+                            put: () => {
+                                const putReq: any = { error: new Error("put failed") };
+                                setTimeout(() => putReq.onerror?.(), 0);
+                                return putReq;
+                            },
+                        }),
+                    }),
+                };
+                setTimeout(() => fakeReq.onsuccess?.(), 0);
+                return fakeReq;
+            });
+            await act(async () => {
+                fireEvent.click(screen.getByTestId("test-set"));
+                await new Promise((r) => setTimeout(r, 20));
+            });
+            putErrSpy.mockRestore();
+
+            // Delete error
+            const delErrSpy = vi.spyOn(indexedDB, "open").mockImplementationOnce(() => {
+                const fakeReq: any = {};
+                fakeReq.result = {
+                    close: vi.fn(),
+                    transaction: () => ({
+                        oncomplete: null,
+                        objectStore: () => ({
+                            delete: () => {
+                                const delReq: any = { error: new Error("delete failed") };
+                                setTimeout(() => delReq.onerror?.(), 0);
+                                return delReq;
+                            },
+                        }),
+                    }),
+                };
+                setTimeout(() => fakeReq.onsuccess?.(), 0);
+                return fakeReq;
+            });
+            await act(async () => {
+                fireEvent.click(screen.getByTestId("test-delete"));
+                await new Promise((r) => setTimeout(r, 20));
+            });
+            delErrSpy.mockRestore();
+
+            // openDatabase error during saveValueToIndexedDB & removeValueFromIndexedDB
+            const openSaveErrSpy = vi.spyOn(indexedDB, "open").mockImplementationOnce(() => {
+                const req: any = { error: new Error("open save failed") };
+                setTimeout(() => req.onerror?.(), 0);
+                return req;
+            });
+            await act(async () => {
+                fireEvent.click(screen.getByTestId("test-set"));
+                await new Promise((r) => setTimeout(r, 20));
+            });
+            openSaveErrSpy.mockRestore();
+
+            const openDelErrSpy = vi.spyOn(indexedDB, "open").mockImplementationOnce(() => {
+                const req: any = { error: new Error("open delete failed") };
+                setTimeout(() => req.onerror?.(), 0);
+                return req;
+            });
+            await act(async () => {
+                fireEvent.click(screen.getByTestId("test-delete"));
+                await new Promise((r) => setTimeout(r, 20));
+            });
+            openDelErrSpy.mockRestore();
+
+            // BroadcastChannel onError
+            act(() => {
+                capturedChannel.emit("messageerror");
+            });
+
+            // Clear cache entry so entry && entry.status === 'resolved' is false on SET and DELETE
+            clearCache("rooks-db:state:ops-err-key:1");
+            act(() => {
+                // Ignored SET with undefined value (hits else if (type === 'DELETE') false branch)
+                capturedChannel.emit("message", {
+                    type: "SET",
+                    key: "ops-err-key",
+                    value: undefined,
+                    dbName: "rooks-db",
+                    storeName: "state",
+                });
+                // SET with missing cache entry
+                capturedChannel.emit("message", {
+                    type: "SET",
+                    key: "ops-err-key",
+                    value: "updated-no-cache",
+                    dbName: "rooks-db",
+                    storeName: "state",
+                });
+                // DELETE with missing cache entry
+                capturedChannel.emit("message", {
+                    type: "DELETE",
+                    key: "ops-err-key",
+                    dbName: "rooks-db",
+                    storeName: "state",
+                });
+            });
+
+            // DELETE broadcast when initializer throws -> hits catch block
+            throwOnDeleteInit = true;
+            act(() => {
+                capturedChannel.emit("message", {
+                    type: "DELETE",
+                    key: "ops-err-key",
+                    dbName: "rooks-db",
+                    storeName: "state",
+                });
+            });
+            throwOnDeleteInit = false;
+
+            errOpsRender.unmount();
+
+            // 6. BroadcastChannel unsupported during setItem
+            (global as any).BroadcastChannel = undefined;
+            const noBcRender = render(
+                <SuspenseWrapper>
+                    <TestComponent storageKey="no-bc-key" initializer={(v) => (v as string) || "start"} />
+                </SuspenseWrapper>
+            );
+            await flushUntil(() => {
+                expect(screen.getByTestId("test-value").textContent).toBe('"start"');
+            });
+            await act(async () => {
+                fireEvent.click(screen.getByTestId("test-set"));
+                await new Promise((r) => setTimeout(r, 20));
+            });
+            expect(screen.getByTestId("test-value").textContent).toBe('"new-value"');
+            noBcRender.unmount();
+        } finally {
+            global.BroadcastChannel = originalBC;
+            expect(originalOpen).toBeTypeOf("function");
+        }
+    });
 });

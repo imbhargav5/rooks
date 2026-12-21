@@ -364,4 +364,96 @@ describe("useKeyPress matrix", () => {
     });
     expect(result.current).toBe(true);
   });
+
+  it("clears pressed state on visibilitychange only when document becomes hidden", () => {
+    expect.hasAssertions();
+    const originalHidden = Object.getOwnPropertyDescriptor(document, "hidden");
+    const { result } = renderHook(() => useKeyPress("a"));
+
+    try {
+      act(() => {
+        dispatchKeyDown(window, { key: "a", code: "KeyA" });
+      });
+      expect(result.current).toBe(true);
+
+      // Repeat keydown while already pressed retains state without toggling
+      act(() => {
+        dispatchKeyDown(window, { key: "a", code: "KeyA" });
+      });
+      expect(result.current).toBe(true);
+
+      // visibilitychange while visible keeps pressed state
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: false,
+      });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(result.current).toBe(true);
+
+      // visibilitychange while hidden clears pressed state
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: true,
+      });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(result.current).toBe(false);
+    } finally {
+      if (originalHidden) {
+        Object.defineProperty(document, "hidden", originalHidden);
+      } else {
+        delete (document as unknown as { hidden?: boolean }).hidden;
+      }
+    }
+  });
+
+  it("handles key events with only key property (no code or legacy key codes) and untracked keyup", () => {
+    expect.hasAssertions();
+    const { result } = renderHook(() => useKeyPress("a"));
+
+    // Event with empty code and zero keyCode/which/charCode -> uses key fallback
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "a",
+          code: "",
+          keyCode: 0,
+          which: 0,
+          charCode: 0,
+        })
+      );
+    });
+    expect(result.current).toBe(true);
+
+    // keyup for an untracked key does not clear state
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keyup", {
+          key: "b",
+          code: "",
+          keyCode: 0,
+          which: 0,
+          charCode: 0,
+        })
+      );
+    });
+    expect(result.current).toBe(true);
+
+    // keyup for the tracked key clears state
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keyup", {
+          key: "a",
+          code: "",
+          keyCode: 0,
+          which: 0,
+          charCode: 0,
+        })
+      );
+    });
+    expect(result.current).toBe(false);
+  });
 });

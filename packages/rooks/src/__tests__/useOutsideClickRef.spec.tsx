@@ -137,4 +137,28 @@ describe("useOutsideClickRef", () => {
     });
     expect(message.innerHTML).toBe("");
   });
+
+  it("should not attach listeners or trigger callback when when is false", () => {
+    expect.hasAssertions();
+    const DisabledApp = () => {
+      const [message, setMessage] = useState("");
+      const [ref] = useOutsideClickRef(() => setMessage("clicked outside"), false);
+
+      return (
+        <div data-testid="app">
+          <div ref={ref}>Inside</div>
+          <div data-testid="message">{message}</div>
+        </div>
+      );
+    };
+
+    const { container } = render(<DisabledApp />);
+    const app = getByTestId(container as HTMLElement, "app");
+    const message = getByTestId(container as HTMLElement, "message");
+
+    act(() => {
+      fireEvent.click(app);
+    });
+    expect(message.innerHTML).toBe("");
+  });
 });

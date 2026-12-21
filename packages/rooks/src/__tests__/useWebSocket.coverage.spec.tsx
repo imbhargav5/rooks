@@ -357,5 +357,61 @@ describe("useWebSocket coverage", () => {
       expect(last().url).toBe("ws://b");
       expect(MockWebSocket.instances).toHaveLength(2);
     });
+
+    it("connect is a no-op when socket is already OPEN", () => {
+      const { result } = renderHook(() => useWebSocket("ws://x"));
+      act(() => last().open());
+      expect(result.current.status).toBe("open");
+      const count = MockWebSocket.instances.length;
+      act(() => result.current.connect());
+      expect(MockWebSocket.instances).toHaveLength(count);
+    });
+
+    it("reconnect works cleanly when no active socket exists or socket is already closed", () => {
+      const { result } = renderHook(() =>
+        useWebSocket("ws://x", { autoConnect: false })
+      );
+      expect(MockWebSocket.instances).toHaveLength(0);
+      act(() => result.current.reconnect());
+      expect(MockWebSocket.instances).toHaveLength(1);
+    });
+
+    it("skips scheduled reconnect callback if component unmounted or disconnected before timer fired", () => {
+      vi.useFakeTimers();
+      const clearTimeoutSpy = vi
+        .spyOn(window, "clearTimeout")
+        .mockImplementation(() => {});
+      try {
+        const { unmount } = renderHook(() =>
+          useWebSocket("ws://x", {
+            reconnect: { intervalMs: 50, attempts: 2 },
+          })
+        );
+        act(() => last().close());
+        const countBeforeUnmount = MockWebSocket.instances.length;
+        unmount();
+        act(() => {
+          vi.advanceTimersByTime(50);
+        });
+        expect(MockWebSocket.instances).toHaveLength(countBeforeUnmount);
+
+        const second = renderHook(() =>
+          useWebSocket("ws://x", {
+            reconnect: { intervalMs: 50, attempts: 2 },
+          })
+        );
+        act(() => last().close());
+        const countBeforeDisconnect = MockWebSocket.instances.length;
+        act(() => {
+          second.result.current.disconnect();
+          vi.advanceTimersByTime(50);
+        });
+        expect(MockWebSocket.instances).toHaveLength(countBeforeDisconnect);
+        second.unmount();
+      } finally {
+        clearTimeoutSpy.mockRestore();
+        vi.useRealTimers();
+      }
+    });
   });
 });

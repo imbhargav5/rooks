@@ -65,7 +65,7 @@ function computeDelay(
 }
 
 class ElapsedStore {
-  private snapshot: Snapshot | null;
+  private snapshot: Snapshot;
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -75,17 +75,11 @@ class ElapsedStore {
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-
-    if (this.listeners.size === 1) {
-      this.start();
-    }
+    this.start();
 
     return () => {
       this.listeners.delete(listener);
-
-      if (this.listeners.size === 0) {
-        this.stop();
-      }
+      this.stop();
     };
   };
 
@@ -105,12 +99,7 @@ class ElapsedStore {
   }
 
   private start() {
-    if (this.timer !== null) {
-      return;
-    }
-
-    const now = this.snapshot?.instant ?? getCurrentInstant();
-    const delay = computeDelay(now, this.precision);
+    const delay = computeDelay(this.snapshot.instant, this.precision);
     this.timer = setTimeout(this.tick, delay);
   }
 
@@ -132,13 +121,9 @@ class ElapsedStore {
 }
 
 function deriveElapsed(
-  snapshot: Snapshot | null,
+  snapshot: Snapshot,
   sinceInstant: Temporal.Instant
-): Temporal.Duration | null {
-  if (snapshot === null) {
-    return null;
-  }
-
+): Temporal.Duration {
   const T = getTemporalApi()!;
   const comparison = T.Instant.compare(snapshot.instant, sinceInstant);
 
@@ -197,7 +182,7 @@ function useTemporalElapsed(
 
   return useMemo(() => {
     if (!sinceInstant) return null;
-    return deriveElapsed(snapshot, sinceInstant);
+    return deriveElapsed(snapshot!, sinceInstant);
   }, [snapshot, sinceInstant]);
 }
 

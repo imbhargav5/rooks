@@ -57,12 +57,10 @@ const DEFAULT_HINTS: HighEntropyHint[] = [
 ];
 
 // Cache entry interface
-interface CacheEntry {
-  promise: Promise<UADataValues>;
-  status: 'pending' | 'resolved' | 'rejected';
-  result?: UADataValues;
-  error?: Error;
-}
+type CacheEntry =
+  | { promise: Promise<UADataValues>; status: 'pending' }
+  | { promise: Promise<UADataValues>; status: 'resolved'; result: UADataValues }
+  | { promise: Promise<UADataValues>; status: 'rejected'; error: Error };
 
 // Cache for storing promises and their results
 const cache = new Map<string, CacheEntry>();
@@ -144,12 +142,18 @@ function useSuspenseNavigatorUserAgentData(
     // Handle promise resolution/rejection
     promise
       .then((result) => {
-        entry!.status = 'resolved';
-        entry!.result = result;
+        cache.set(cacheKey, {
+          promise,
+          status: 'resolved',
+          result,
+        });
       })
       .catch((error) => {
-        entry!.status = 'rejected';
-        entry!.error = error instanceof Error ? error : new Error(String(error));
+        cache.set(cacheKey, {
+          promise,
+          status: 'rejected',
+          error: error instanceof Error ? error : new Error(String(error)),
+        });
       });
   }
   
@@ -165,7 +169,7 @@ function useSuspenseNavigatorUserAgentData(
   }
   
   // Return the resolved result
-  return entry.result!;
+  return entry.result;
 }
 
 export { useSuspenseNavigatorUserAgentData };

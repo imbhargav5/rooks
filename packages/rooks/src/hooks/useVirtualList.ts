@@ -1,6 +1,5 @@
 import type { CSSProperties } from "react";
 import { useCallback, useEffect, useMemo } from "react";
-import { useForkRef } from "./useForkRef";
 import { useRefElement } from "./useRefElement";
 import { useScroll } from "./useScroll";
 import { useSize } from "./useSize";
@@ -77,8 +76,14 @@ function useVirtualList<TItem>(
   const [scrollRef, scrollState] = useScroll();
   const [sizeRef, size] = useSize();
 
-  const containerRef =
-    useForkRef(elementRef, useForkRef(scrollRef, sizeRef)) ?? (() => {});
+  const containerRef = useCallback(
+    (node: HTMLElement | null) => {
+      elementRef(node);
+      scrollRef(node);
+      sizeRef(node);
+    },
+    [elementRef, scrollRef, sizeRef]
+  );
   const isVertical = orientation === "vertical";
   const totalSize = items.length * itemSize;
   const measuredViewportSize = isVertical

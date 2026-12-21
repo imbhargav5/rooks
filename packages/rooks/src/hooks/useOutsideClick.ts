@@ -1,4 +1,4 @@
-import type { MutableRefObject } from "react";
+import type { RefObject } from "react";
 import { useEffect, useRef, useCallback } from "react";
 import { noop } from "@/utils/noop";
 
@@ -33,7 +33,7 @@ import { noop } from "@/utils/noop";
  * ```
  */
 function useOutsideClick(
-  ref: MutableRefObject<HTMLElement | null>,
+  ref: RefObject<HTMLElement | null>,
   handler: (event: MouseEvent | TouchEvent) => void,
   when = true
 ): void {
