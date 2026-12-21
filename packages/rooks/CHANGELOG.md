@@ -1,5 +1,11 @@
 # rooks
 
+## 9.9.3
+
+### Patch Changes
+
+- [#2178](https://github.com/imbhargav5/rooks/pull/2178) [`91402d8`](https://github.com/imbhargav5/rooks/commit/91402d8eb2038018ec3dd972ad44f30456e88732) Thanks [@imbhargav5](https://github.com/imbhargav5)! - Improve TypeScript typesafety across hooks without breaking changes (remove explicit `any`/`Function` annotations, preserve callback tuple arity and contravariant constraints, accept React 18/19 nullable `RefObject` inputs, add explicit return types, and replace unsafe non-null assertions) and raise test coverage to 100% across statements, branches, functions, and lines.
+
 ## 9.9.2
 
 ### Patch Changes
