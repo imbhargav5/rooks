@@ -27,12 +27,6 @@ jobs:
       - name: ⎔ CI Setup
         uses: ./.github/actions/ci-setup
 
-      - name: 📦 Setup Node.js with npm registry
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24.22.3
-          registry-url: "https://registry.npmjs.org"
-
       - name: Install latest npm (>=11.5.1 for OIDC)
         run: npm install -g npm@latest
 
@@ -58,7 +52,6 @@ jobs:
 
       - name: 🚀 Publish to npm
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           PACKAGE_NAME: ${{ steps.package.outputs.name }}
           PACKAGE_VERSION: ${{ steps.package.outputs.version }}
         run: |
@@ -67,7 +60,7 @@ jobs:
             exit 0
           fi
 
-          npm stage publish --access public
+          npm publish --access public
         working-directory: packages/rooks
 
       - name: 🏷 Create or update GitHub release
