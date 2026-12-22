@@ -50,7 +50,7 @@ jobs:
             fi
           } >> "$GITHUB_OUTPUT"
 
-      - name: 🚀 Publish to npm
+      - name: 🚀 Stage publish to npm
         env:
           PACKAGE_NAME: ${{ steps.package.outputs.name }}
           PACKAGE_VERSION: ${{ steps.package.outputs.version }}
@@ -60,10 +60,10 @@ jobs:
             exit 0
           fi
 
-          npm publish --access public
+          npm stage publish --access public
         working-directory: packages/rooks
 
-      - name: 🏷 Create or update GitHub release
+      - name: 🏷 Create or update draft GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGE_DIR: packages/rooks
@@ -89,8 +89,14 @@ jobs:
             release_args+=(--prerelease)
           fi
 
-          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release edit "$TAG_NAME" "${release_args[@]}"
+          existing_release_id=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"${TAG_NAME}\") | .id" | head -n 1)
+
+          if [[ -n "$existing_release_id" ]]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${existing_release_id}" \
+              -f name="$TAG_NAME" \
+              -F body=@"$release_notes_file" \
+              -F prerelease="$IS_PRERELEASE" >/dev/null
           else
-            gh release create "$TAG_NAME" --target "$GITHUB_SHA" "${release_args[@]}"
+            gh release create "$TAG_NAME" --target "$GITHUB_SHA" --draft "${release_args[@]}"
           fi
