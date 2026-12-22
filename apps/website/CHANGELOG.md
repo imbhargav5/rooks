@@ -1,5 +1,12 @@
 # website
 
+## 1.1.25
+
+### Patch Changes
+
+- Updated dependencies [[`91402d8`](https://github.com/imbhargav5/rooks/commit/91402d8eb2038018ec3dd972ad44f30456e88732)]:
+  - rooks@9.9.3
+
 ## 1.1.24
 
 ### Patch Changes
